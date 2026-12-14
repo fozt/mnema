@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 import httpx
@@ -169,6 +170,34 @@ def test_summary_requests_and_validates_times_only_for_stamped_transcript(
     assert result.about == "Решили."
     assert result.points == (["[0:20] А", "Б", "В"] if timed else ["А", "Б", "В"])
     assert ("начинай с времени абзаца" in _sys(calls[0])) == timed
+
+
+def test_summary_topics_follow_the_call(monkeypatch) -> None:
+    _answers(
+        monkeypatch,
+        lambda kw: (
+            '{"title": "Созвон", "topics": [{"at": "[3:37]", "topic": "Позже", "points": ["Б"]}, '
+            '{"at": "[1:49]", "topic": "Раньше", "points": ["А"]}]}'
+        ),
+    )
+    result = claude.title_summary_ex("[1:49] mic: Раньше\n\n[3:37] system: Позже")
+    assert result.points == ["[1:49] Раньше\n  - А", "[3:37] Позже\n  - Б"]
+
+
+def test_my_tasks_keep_promises_and_drop_reports(monkeypatch) -> None:
+    mine = [
+        "[0:10] Я исправил меню.",
+        "[0:20] Я уже создал MR.",
+        "[0:30] Я посмотрю закреплённые чаты.",
+        "[0:40] Я согласился взять таблицы.",
+        "[0:50] Я взялся за дашборды.",
+    ]
+    _answers(
+        monkeypatch,
+        lambda kw: '{"title": "Дейли", "about": "Статусы.", "mine": ' + json.dumps(mine) + "}",
+    )
+    result = claude.title_summary_ex("[0:10] mic: Привет\n\n[1:00] system: Да")
+    assert result.blocks[0].points == mine[2:]
 
 
 def test_long_summary_keeps_times_from_original_transcript(monkeypatch) -> None:
