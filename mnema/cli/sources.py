@@ -76,6 +76,9 @@ def browser_cookies_netscape(spec: str, urls: list[str]) -> str:
     Only the link domains and their login companions, not the whole browser."""
     from urllib.parse import urlparse
 
+    from ..core import ytdlp
+
+    ytdlp.ensure()
     from yt_dlp.cookies import SUPPORTED_BROWSERS, extract_cookies_from_browser
 
     name, _sep, profile = spec.partition(":")

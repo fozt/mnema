@@ -70,5 +70,6 @@
   "not enough disk space for the recognition model": "не хватает места на диске для модели распознавания",
   "the recognition model did not download, check the connection": "модель распознавания не скачалась, проверьте подключение",
   "the recording audio could not be read": "не удалось прочитать звук записи",
-  "recognition on this Mac needs Apple silicon": "распознавать на этом Mac можно только с процессором Apple"
+  "recognition on this Mac needs Apple silicon": "распознавать на этом Mac можно только с процессором Apple",
+  "Updating yt-dlp to {version}…": "Обновляю yt-dlp до {version}…"
 }

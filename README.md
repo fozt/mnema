@@ -375,6 +375,9 @@ mnema finish ~/mnema/2026-10-21_08-35 --from 0:10 --to 1:35   # process a part o
 mnema compress screen.mov                       # HEVC, much smaller
 ```
 
+Before a link download Mnema takes the newest yt-dlp from PyPI: sites change often, and an older
+yt-dlp stops downloading from them.
+
 | Command | Purpose |
 |---|---|
 | `transcribe` | Speech to text; files, folders and links, several at once |

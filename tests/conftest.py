@@ -135,6 +135,15 @@ def _no_llm_network(monkeypatch):
     monkeypatch.setattr(litellm, "completion", _blocked)
 
 
+@pytest.fixture(autouse=True)
+def _own_ytdlp_cache(monkeypatch, tmp_path):
+    """yt-dlp from PyPI goes to a temporary folder, never the owner's cache."""
+    from mnema.core import ytdlp
+
+    monkeypatch.setattr(ytdlp, "FOLDER", tmp_path / "yt-dlp")
+    monkeypatch.setattr(ytdlp, "_checked", False)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _no_ytdlp_network():
     """yt-dlp network access is blocked for the WHOLE session: function mocks are undone at the

@@ -163,6 +163,9 @@ def fetch(
         raise MediaError(_("Cookies file not found: {path}", path=cookies_src))
     url = clean_url(url)
     validate_url(url)
+    from . import ytdlp
+
+    ytdlp.ensure(on)
     try:
         import yt_dlp
     except ImportError as e:

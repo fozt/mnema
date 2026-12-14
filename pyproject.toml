@@ -37,7 +37,7 @@ cli = [
     # Links (YouTube, Instagram, ...) to audio/video, downloaded where the command runs
     # (--cookies-from-browser reads local cookies). Extractors break when sites change: on a
     # regression raise the floor and relock. [default] is yt-dlp's recommended set.
-    "yt-dlp[default]>=2026.10.21",
+    "yt-dlp[default]>=2026.12.6",
     # JS runtime for YouTube: the deno binary lands in the environment, no separate install.
     "deno>=2.9.8",
     "websockets>=12",  # mnema live --runner
@@ -74,8 +74,9 @@ live = []
 # `uv sync --no-dev --group tools`.
 tools = [
     "ruff", "pytest", "pytest-xdist", "ty",  # xdist: `pytest -n auto` locally
-    # the command's terminal output and link downloads
-    "rich", "yt-dlp[default]>=2026.10.21",
+    # the whole mnema command (links with yt-dlp and deno, live, system audio): plain
+    # `uv run mnema` is the command as users get it
+    "mnema[cli]",
     # the bundled silero_vad.onnx and Parakeet on ONNX are tested, not skipped
     "onnxruntime>=1.20", "numpy",
     # The server's HTTP stack for API tests (TestClient), so CI needs no engines
