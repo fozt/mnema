@@ -112,7 +112,7 @@ func fixture(_ name: String) throws -> Data {
 }
 
 /// A button among the fields stays by its row (Choose model… under Model); buttons at the end of
-/// a section go below the group.
+/// a section (About me and terms…) go below the group.
 @Test func settingsButtonsStayNextToTheirRows() throws {
     guard case .state(let panel) = try Wire.decode(line: fixture("out-state-idle")) else {
         Issue.record("not a state")
@@ -125,7 +125,7 @@ func fixture(_ name: String) throws -> Data {
         ["Распознавание"], ["Движок"], ["Модель"], ["Выбрать модель…"],
         ["Составлять пересказ"], ["Язык пересказа"],
     ])
-    #expect(record.footer.isEmpty)
+    #expect(record.footer.map(\.title) == ["О себе и термины…"])
     let server = SectionLayout(try #require(tabs["server"]?.sections.first).fields)
     #expect(server.footer.map(\.title) == ["Подключить другой…", "Отключить"])
     #expect(server.lines.allSatisfy { $0.fields.allSatisfy { $0.kind != .button } })
@@ -288,6 +288,12 @@ func fixture(_ name: String) throws -> Data {
     #expect(key.fields.map(\.kind) == [.secret] && key.fields[0].choices.isEmpty)
     let model = try modelForm("out-form-model-model")
     #expect(model.fields[0].choices.filter { $0.detail == "бесплатная" }.count == 2)
+    guard case .ask(9, .form(let template)) = try Wire.decode(line: fixture("out-ask-form-template")) else {
+        Issue.record("not the summary text window")
+        return
+    }
+    #expect(template.fields.map(\.kind) == [.text])
+    #expect(template.fields[0].initial == "Меня зовут Гриша.\nТермины: Power BI, SQL.")
 }
 
 /// A model window step from a sample: AskMsg or FormMsg of window 8.

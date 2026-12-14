@@ -421,7 +421,11 @@ class Engine:
             self._cards = with_folders(self._library.cards, jobs)
             self._library_at = now
         settings = settings_model(
-            rt.prefs, self._env, hotkey_error=rt.hotkey_error, idle=rt.state.phase == Phase.IDLE
+            rt.prefs,
+            self._env,
+            hotkey_error=rt.hotkey_error,
+            idle=rt.state.phase == Phase.IDLE,
+            sections=self._library.sections,
         )
         panel = panel_model(
             rt.state,

@@ -1004,6 +1004,21 @@
                   ],
                   "tone": "none",
                   "progress": null
+                },
+                {
+                  "kind": "button",
+                  "title": "О себе и термины…",
+                  "key": "summary_template",
+                  "checked": false,
+                  "enabled": true,
+                  "value": "",
+                  "detail": "",
+                  "placeholder": "",
+                  "error": "",
+                  "role": "normal",
+                  "choices": [],
+                  "tone": "none",
+                  "progress": null
                 }
               ]
             }

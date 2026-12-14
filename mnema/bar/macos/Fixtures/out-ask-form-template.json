@@ -1,0 +1,26 @@
+{
+  "type": "ask",
+  "id": 9,
+  "ask": {
+    "kind": "form",
+    "title": "О себе и термины",
+    "message": "",
+    "fields": [
+      {
+        "id": "text",
+        "label": "Текст",
+        "kind": "text",
+        "placeholder": "Меня зовут Аня, я тимлид.",
+        "choices": [],
+        "value": "Меня зовут Гриша.\nТермины: Power BI, SQL."
+      }
+    ],
+    "rev": 0,
+    "error": "",
+    "busy": "",
+    "ok": "Сохранить",
+    "force": "",
+    "cancel": "Отменить",
+    "clear": []
+  }
+}

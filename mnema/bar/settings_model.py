@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from .. import __version__
 from ..i18n import _, current
 from .protocol import (
+    TEMPLATE_KEY,
     Choice,
     FieldKind,
     Role,
@@ -281,11 +283,12 @@ def settings_model(
     *,
     hotkey_error: str = "",
     idle: bool = True,
+    sections: Sequence[str] = (),
 ) -> SettingsModel:
     """All settings on the Recording, Server and General tabs. hotkey_error is the English
     source text of the shortcut field's error. Unless idle (nothing records or processes), the
     Recording tab (except the Model row) and the server buttons are unavailable, and handle
-    does not change them."""
+    does not change them. sections — the library's sections, each with its own summary template."""
     f, c = SettingsField, Choice
     summary_lang = prefs.summary_lang
     # the user's model on the server summarizes when one is connected; a server that has not
@@ -334,6 +337,16 @@ def settings_model(
             ],
             enabled=prefs.summary and summary_ready,
         ),
+        f(kind=FieldKind.BUTTON, title=_("About me and terms…"), key=TEMPLATE_KEY),
+        *(
+            f(
+                kind=FieldKind.BUTTON,
+                title=_("About me and terms: {section}…", section=section),
+                key=f"{TEMPLATE_KEY}:{section}",
+            )
+            for section in sections
+            if "/" not in section
+        ),
     ]
     record = SettingsTab(
         id="record",
@@ -354,7 +367,13 @@ def settings_model(
     server = _server_rows(env)
     translation = _translation_rows(env)
     if not idle:  # next recording's settings and the connection are locked while busy
-        locked = [x for s in record.sections for x in s.fields if x.kind != FieldKind.STATUS]
+        locked = [
+            x
+            for s in record.sections
+            for x in s.fields
+            if x.kind != FieldKind.STATUS
+            and not (x.key or "").startswith(TEMPLATE_KEY)  # a file: any time
+        ]
         buttons = [x for x in (*server, *translation) if x.kind == FieldKind.BUTTON]
         for field in [*locked, *buttons]:
             field.enabled = False

@@ -99,7 +99,7 @@ def test_record_tab_and_server_buttons_locked_while_busy() -> None:
     ]  # fmt: skip
     assert [c.key for f in busy for c in f.choices if c.enabled] == []
     assert [f.title for f in busy if f.enabled] == [
-        "Модель", "Дом", "Записей на сервере", "Живой перевод",
+        "Модель", "О себе и термины…", "Дом", "Записей на сервере", "Живой перевод",
         "Начать или остановить запись",
         "Скрывать запись в строке меню", "Открывать при входе в систему", "Завершить Mnema",
         f"Mnema {__version__}", "Проверить обновления",
@@ -131,7 +131,7 @@ def test_model_row_and_choice_only_on_the_mac() -> None:
     ]
     linux = processing(MenuEnv(server="http://srv:8123"))
     assert [row[0] for row in linux] == [
-        "Распознавание", "Движок", "Составлять пересказ", "Язык пересказа",
+        "Распознавание", "Движок", "Составлять пересказ", "Язык пересказа", "О себе и термины…",
     ]  # fmt: skip
     assert linux[2][2] == "Модель не настроена"
     assert processing(MenuEnv(server="http://srv:8123", server_llm=True))[2][2] == ""

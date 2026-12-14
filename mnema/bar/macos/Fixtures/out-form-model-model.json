@@ -40,7 +40,8 @@
             "checked": false,
             "enabled": true
           }
-        ]
+        ],
+        "value": ""
       }
     ],
     "rev": 3,

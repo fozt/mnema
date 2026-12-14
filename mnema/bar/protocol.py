@@ -285,9 +285,13 @@ class CleanupAsk(BaseModel):
     cancel: str = Field(default_factory=lambda: _("Cancel"))
 
 
+TEMPLATE_KEY = "summary_template"  # "About me and terms…"; ":<section>" for a section
+
+
 class FormFieldKind(StrEnum):
     SECRET = "secret"  # input is hidden; the engine never sends a value
     CHOICE = "choice"  # one of choices; the chosen one is Choice.checked
+    TEXT = "text"  # several lines of plain text, starting from value
 
 
 class FormField(BaseModel):
@@ -299,6 +303,7 @@ class FormField(BaseModel):
     placeholder: str = ""
     # choice: key is the value in values, detail explains the option ("free")
     choices: list[Choice] = Field(default_factory=list)
+    value: str = ""  # text: what the field starts with; a secret never has one
 
 
 class FormAsk(BaseModel):
@@ -557,6 +562,11 @@ def _settings_sample(*, idle: bool = True, update: SettingsField = _UPDATE_FOUND
                                     c(key="summary_lang:en", title="Английский"),
                                 ],
                             ),
+                            f(
+                                kind=FieldKind.BUTTON,
+                                title="О себе и термины…",
+                                key="summary_template",
+                            ),
                         ],
                     ),
                 ],
@@ -635,11 +645,15 @@ def _settings_sample(*, idle: bool = True, update: SettingsField = _UPDATE_FOUND
             ),
         ]
     )
-    if not idle:  # as settings_model(idle=False): Recording except the Model row, and server
+    if not idle:  # as settings_model(idle=False): Recording except the Model row and the summary
+        # text, and server
         buttons = ("server_setup", "server_off", "deepl_setup")
         for tab in model.tabs:
             for field in (x for s in tab.sections for x in s.fields):
-                if (tab.id == "record" and field.kind != FieldKind.STATUS) or field.key in buttons:
+                record = field.kind != FieldKind.STATUS and not (field.key or "").startswith(
+                    TEMPLATE_KEY
+                )
+                if (tab.id == "record" and record) or field.key in buttons:
                     field.enabled = False
                     for item in field.choices:
                         item.enabled = False
@@ -1159,6 +1173,21 @@ def _samples() -> dict[str, BaseModel]:
         "out-ask-form-model-provider": AskMsg(id=8, ask=_model_provider()),
         "out-ask-form-model-key": AskMsg(id=8, ask=_model_key()),
         "out-form-model-model": FormMsg(id=8, ask=_model_choice()),
+        "out-ask-form-template": AskMsg(
+            id=9,
+            ask=FormAsk(
+                title="О себе и термины",
+                fields=[
+                    FormField(
+                        id="text",
+                        label="Текст",
+                        kind=FormFieldKind.TEXT,
+                        placeholder="Меня зовут Аня, я тимлид.",
+                        value="Меня зовут Гриша.\nТермины: Power BI, SQL.",
+                    )
+                ],
+            ),
+        ),
         "out-notify": NotifyMsg(
             title="Запись обработана",
             message="Дейли · 30.09",

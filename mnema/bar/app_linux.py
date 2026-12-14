@@ -334,7 +334,11 @@ class TrayApp:
         cards = with_folders(view.cards, rt.job_folders())
         env = rt.menu_env()
         settings = settings_model(
-            rt.prefs, env, hotkey_error=rt.hotkey_error, idle=rt.state.phase == Phase.IDLE
+            rt.prefs,
+            env,
+            hotkey_error=rt.hotkey_error,
+            idle=rt.state.phase == Phase.IDLE,
+            sections=view.sections,
         )
         model = panel_model(rt.state, rt.prefs, env, cards, settings, sections=view.sections)
         if show:
@@ -382,7 +386,11 @@ class TrayApp:
         if self._settings is None:
             self._settings = SettingsWindow(self._settings_action)
         model = settings_model(
-            rt.prefs, rt.menu_env(), hotkey_error=rt.hotkey_error, idle=rt.state.phase == Phase.IDLE
+            rt.prefs,
+            rt.menu_env(),
+            hotkey_error=rt.hotkey_error,
+            idle=rt.state.phase == Phase.IDLE,
+            sections=rt.record_sections(),
         )
         if show:
             self._settings.show(model, tab=tab)

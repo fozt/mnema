@@ -38,8 +38,8 @@ from ..node_settings import SERVER_NAME
 from ..sync.engine import SyncStatus
 from ..sync.scan import FILES_LOCK
 from ..sync.state import checkpoint_path
-from .forms import FormEvent, KeyFlow, ModelFlow, ServerFlow
-from .protocol import CleanupAsk, FormAsk, FormOp
+from .forms import FormEvent, KeyFlow, ModelFlow, ServerFlow, TemplateFlow
+from .protocol import TEMPLATE_KEY, CleanupAsk, FormAsk, FormOp
 from .range_pick import LANGS, RangeAnswer, RangeRequest, SourceChoice
 from .recordings import Media, find_recording, record_sections
 from .settings_model import HOTKEY_BUSY, HOTKEY_INVALID, recognition_at, server_label
@@ -131,7 +131,7 @@ FormUpdate = Callable[[FormAsk | None], None]  # new window state; None closes i
 
 
 class Flow(Protocol):
-    """A window with a check (forms.py): ServerFlow or ModelFlow."""
+    """A window with a check (forms.py): ServerFlow, ModelFlow, KeyFlow or TemplateFlow."""
 
     closed: bool
 
@@ -1077,6 +1077,8 @@ class BarRuntime:
         elif key == "model_setup" and idle and _base.STANDALONE:  # on the server or this Mac
             server = self.summary_connection()
             self._form(ModelFlow(server, current=self.server_model) if server else ModelFlow())
+        elif key == TEMPLATE_KEY or key.startswith(f"{TEMPLATE_KEY}:"):
+            self._summary_template(key.partition(":")[2])
         elif key == "asr_key_setup" and idle and _base.STANDALONE:
             self._form(KeyFlow("asr", self.summary_connection()))
         elif key == "deepl_setup" and idle and _base.STANDALONE and self.server is not None:
@@ -1781,11 +1783,31 @@ class BarRuntime:
         updates.append(self._platform.open_form(first, on_event))
         opened.set()
 
+    def _summary_template(self, section: str) -> None:
+        """ "About me and terms…": the Mac edits the text in a window; Linux opens the file in the
+        text editor, creating it first. A section that is not one of the library's is ignored."""
+        root = library_root()
+        if section and section not in self.record_sections():
+            return
+        flow = TemplateFlow(root, section)
+        if _base.STANDALONE:
+            self._form(flow)
+            return
+        try:
+            flow.path.touch(exist_ok=True)
+        except OSError as e:
+            self.state.error = _error_text(e)
+            self._on_change()
+            return
+        self._platform.open(flow.path)
+
     def _form_saved(self, flow: Flow) -> None:
         """The window saved. A model or a key — the settings rows are reread, from the server
         when it keeps them, and a recognition key changes the cloud list; a connection — check
         the server, wake the sync, reread the recognition list."""
         self.state.error = ""
+        if isinstance(flow, TemplateFlow):  # a file of the library: nothing else to reread
+            return
         if not isinstance(flow, ServerFlow):
             self._env_changed()
             if self.server is not None:

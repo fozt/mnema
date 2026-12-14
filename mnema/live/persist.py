@@ -77,7 +77,7 @@ def write_transcript(
 
 
 SUMMARY_TEMPLATE = ".mnema-summary.md"  # the user's summary guidance: in the library, a section
-_TEMPLATE_LIMIT = 4000  # characters of one template file
+TEMPLATE_LIMIT = 4000  # characters of one template file
 
 
 def summary_hint(base: Path, root: Path | None = None) -> str | None:
@@ -101,7 +101,7 @@ def summary_hint(base: Path, root: Path | None = None) -> str | None:
         except (OSError, UnicodeDecodeError):
             continue
         if text:
-            texts.append(text[:_TEMPLATE_LIMIT])
+            texts.append(text[:TEMPLATE_LIMIT])
     return "\n\n".join(texts) or None
 
 

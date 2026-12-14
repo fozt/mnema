@@ -222,9 +222,13 @@ final class LiveForm: Identifiable {
 }
 
 extension FormField {
-    /// A new field's value: the checked option for a choice, empty for a secret.
+    /// A new field's value: the checked option for a choice, the given text, empty for a secret.
     var initial: String {
-        kind == .choice ? choices.first(where: \.checked)?.key ?? "" : ""
+        switch kind {
+        case .choice: choices.first(where: \.checked)?.key ?? ""
+        case .text: value
+        case .secret: ""
+        }
     }
 
     /// Whether a previously typed value still fits: for a choice, only a listed option.

@@ -11,7 +11,8 @@
         "label": "Приглашение",
         "kind": "secret",
         "placeholder": "http://srv:8000",
-        "choices": []
+        "choices": [],
+        "value": ""
       }
     ],
     "rev": 0,

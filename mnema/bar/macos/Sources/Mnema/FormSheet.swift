@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// A live form window (server, model) as a sheet over settings: secret and choice fields, a red
-/// error line, and a save-anyway button. Buttons send submit/force events; only the engine (saved)
-/// or Cancel closes it.
+/// A live form window (server, model, summary text) as a sheet over settings: secret, choice and
+/// text fields, a red error line, and a save-anyway button. Buttons send submit/force events; only
+/// the engine (saved) or Cancel closes it.
 struct FormSheet: View {
     let form: LiveForm
     let store: Store
@@ -91,6 +91,17 @@ private struct FormFieldRow: View {
                 }
             }
             .pickerStyle(.menu)
+        case .text:
+            TextEditor(text: value)
+                .font(.body)
+                .frame(minHeight: 160)
+                .accessibilityLabel(field.label)
+                .overlay(alignment: .topLeading) {
+                    if value.wrappedValue.isEmpty {  // TextEditor has no prompt of its own
+                        Text(field.placeholder).foregroundStyle(.tertiary)
+                            .padding(.leading, 5).allowsHitTesting(false)
+                    }
+                }
         }
     }
 

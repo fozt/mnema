@@ -283,12 +283,17 @@ summaries were off) has *Summarize* in its menu.
 The longer the conversation, the more detailed the summary: topics go in order, each with its
 time and what exactly was said, decided and why. *My tasks and promises* lists what you took on,
 so the model does better when it knows who you are. Write that, and anything else you want from
-your summaries, in a `.mnema-summary.md` file in `~/mnema` (for every recording) or in a section
-folder (for that section's recordings, on top of the common one), for example:
+your summaries, in the settings: Recording → *About me and terms…*, for every recording or for a
+section on top of the common text. The text lives in a `.mnema-summary.md` file in `~/mnema` or in
+the section folder, where it can be edited too. For example:
 
 ```
 I'm Anna, a team lead. In work calls, note who took which task and by when.
+Terms: Power BI, SQL, Kubernetes, MR.
 ```
+
+By the name the model knows the tasks given to you ("Anna, take…"); by the terms it spells right
+the words recognition got wrong.
 
 The file is hidden, like every name starting with a dot; the phone does not send it.
 

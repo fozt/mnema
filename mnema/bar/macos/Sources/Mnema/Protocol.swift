@@ -227,6 +227,7 @@ struct RangeAsk: Codable, Hashable {
 enum FormFieldKind: String, Codable, Hashable {
     case secret  // input is hidden; the engine never sends the value
     case choice  // one of choices; the selected one is Choice.checked
+    case text  // several lines of plain text, starting from FormField.value
 }
 
 /// A form field: LiveForm keeps the input; the engine gets it only with a window event.
@@ -236,6 +237,7 @@ struct FormField: Codable, Hashable, Identifiable {
     var kind: FormFieldKind
     var placeholder: String
     var choices: [Choice]  // choice: key is the value in values, detail explains the option
+    var value: String  // text: what the field starts with; a secret never has one
 }
 
 /// A window with fields and a check: actions are Incoming.formEvent, engine replies Outgoing.form.

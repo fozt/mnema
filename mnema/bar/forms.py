@@ -8,6 +8,7 @@ open with a red line and keeps what was typed. The window state never holds secr
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import httpx
@@ -16,6 +17,7 @@ from pydantic import BaseModel, Field
 from ..connection import Connection
 from ..core.base import MediaError
 from ..i18n import _
+from ..live.persist import SUMMARY_TEMPLATE, TEMPLATE_LIMIT
 from ..llm import providers
 from ..llm.providers import KEY_PAGES, TITLES, ModelInfo, Provider
 from .protocol import Choice, FormAsk, FormField, FormFieldKind, FormOp
@@ -452,4 +454,58 @@ class KeyFlow:
             except OSError as e:
                 return self._form(_("Could not save: {error}", error=e.strerror or e))
             self.saved = True
+        return None
+
+
+class TemplateFlow:
+    """The summary template of the library (section "") or of one of its sections: who I am and
+    the terms of these calls, the file live.persist.SUMMARY_TEMPLATE. Saving empty text removes
+    the file. No network: the window is never locked."""
+
+    checks = False
+
+    def __init__(self, root: Path, section: str = "") -> None:
+        self.closed = False
+        self.saved = False
+        self._section = section
+        self.path = (root / section if section else root) / SUMMARY_TEMPLATE
+
+    def _form(self, text: str, error: str = "") -> FormAsk:
+        if self._section:
+            title = _("About me and terms: {section}", section=self._section)
+            message = _("For this section's recordings, on top of the common text.")
+        else:
+            title = _("About me and terms")
+            message = _(
+                "The model reads this with every transcript: by your name it knows your tasks, "
+                "by the terms it fixes recognition errors."
+            )
+        field = FormField(
+            id="text",
+            label=_("Text"),
+            kind=FormFieldKind.TEXT,
+            placeholder=_("My name is Anna, I am a team lead. Terms: Power BI, SQL, MR."),
+            value=text,
+        )
+        return FormAsk(title=title, message=message, fields=[field], error=error)
+
+    def ask(self) -> FormAsk:
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            text = ""
+        return self._form(text)
+
+    def submit(self, values: dict[str, str], *, force: bool) -> FormAsk | None:
+        text = values.get("text", "").strip()
+        if len(text) > TEMPLATE_LIMIT:
+            return self._form(text, _("Too long: at most {limit} characters", limit=TEMPLATE_LIMIT))
+        try:
+            if text:
+                self.path.write_text(text + "\n", encoding="utf-8")
+            else:
+                self.path.unlink(missing_ok=True)
+        except OSError as e:
+            return self._form(text, _("Could not save: {error}", error=e.strerror or e))
+        self.saved = True
         return None

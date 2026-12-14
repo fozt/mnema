@@ -11,7 +11,8 @@
         "label": "Ключ API",
         "kind": "secret",
         "placeholder": "Оставить …a1B2",
-        "choices": []
+        "choices": [],
+        "value": ""
       }
     ],
     "rev": 0,

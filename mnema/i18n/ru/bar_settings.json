@@ -115,5 +115,14 @@
   "Not downloaded": "Не скачана",
   "Download": "Скачать",
   "Video quality": "Качество видео",
-  "Could not delete the video of “{name}”": "Не удалось удалить видео записи «{name}»"
+  "Could not delete the video of “{name}”": "Не удалось удалить видео записи «{name}»",
+  "About me and terms…": "О себе и термины…",
+  "About me and terms: {section}…": "О себе и термины: {section}…",
+  "About me and terms": "О себе и термины",
+  "About me and terms: {section}": "О себе и термины: {section}",
+  "For this section's recordings, on top of the common text.": "Для записей этого раздела, вдобавок к общему тексту.",
+  "The model reads this with every transcript: by your name it knows your tasks, by the terms it fixes recognition errors.": "Модель читает это с каждой расшифровкой: по имени узнаёт ваши задачи, по терминам исправляет ошибки распознавания.",
+  "Text": "Текст",
+  "My name is Anna, I am a team lead. Terms: Power BI, SQL, MR.": "Меня зовут Аня, я тимлид. Термины: Power BI, SQL, MR.",
+  "Too long: at most {limit} characters": "Слишком длинно: не больше {limit} знаков"
 }
