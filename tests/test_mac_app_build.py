@@ -54,6 +54,22 @@ def test_console_scripts_run_the_python_next_to_them(tmp_path):
     assert f"python={os.path.realpath(moved)}/Mnema.app/Contents/Resources/python/bin/" in out
 
 
+def test_packages_installed_into_the_shared_python_stay_out_of_the_app(tmp_path, monkeypatch):
+    src = tmp_path / "cpython"
+    lib = src / "lib" / build.PY
+    (lib / "site-packages" / "pyodbc-5.3.0.dist-info").mkdir(parents=True)
+    (lib / "site-packages" / "pyodbc.cpython-312-darwin.so").write_bytes(b"x")
+    (lib / "os.py").write_text("")
+    (src / "lib" / f"lib{build.PY}.dylib").write_bytes(b"x")
+    (src / "bin").mkdir()
+    (src / "bin" / build.PY).write_text("")
+    monkeypatch.setattr(build.subprocess, "run", lambda *a, **kw: None)  # install_name_tool
+    build.copy_python(src, tmp_path / "app")
+    copied = tmp_path / "app" / "lib" / build.PY
+    assert (copied / "os.py").exists()
+    assert list((copied / "site-packages").iterdir()) == []
+
+
 def test_builder_paths_are_outside_and_system_paths_are_not():
     for path in ("/Users/runner/miniconda3/lib", "/opt/homebrew/opt/libomp/lib/libomp.dylib"):
         assert build.outside(path)

@@ -133,6 +133,8 @@ def copy_python(src: Path, dest: Path) -> Path:
             skip |= {n for n in names if _LIB_DROP.match(n)}
         elif here == src / "lib" / PY:
             skip |= {n for n in names if n in _STDLIB_DROP or n == "EXTERNALLY-MANAGED"}
+        elif here == src / "lib" / PY / "site-packages":
+            skip |= set(names)  # whatever was installed into the shared Python is not the app's
         elif here == src / "lib" / PY / "lib-dynload":
             skip |= {n for n in names if n.startswith("_tkinter")}
         elif here == src / "bin":
