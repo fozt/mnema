@@ -49,7 +49,9 @@ class Credentials(BaseModel):
     @property
     def name(self) -> str:
         """The model name without the litellm prefix."""
-        return self.model.split("/", 1)[-1]
+        from .providers import plain_name
+
+        return plain_name(self.model)
 
 
 def credentials_for(model: str, api_key: str, api_base: str | None = None) -> Credentials:
@@ -146,14 +148,24 @@ class LLMSettings(BaseSettings):
     def provider_key(self, provider: Provider) -> str | None:
         """MNEMA_API_KEY as the provider's own key: its model and its address (not a gateway or a
         self-hosted server, whose key must not reach the provider); otherwise None."""
+        from .providers import Provider, provider_of
+
+        found = provider_of(self.model or "")
+        if provider == Provider.CUSTOM:
+            return self.api_key if self.custom_base else None
+        if found is None or found[0] != provider or not self.api_key or self.custom_base:
+            return None
+        return self.api_key
+
+    @property
+    def custom_base(self) -> str | None:
+        """The address of a gateway or a self-hosted server; None: the provider's own."""
         from .providers import litellm_base, provider_of
 
         found = provider_of(self.model or "")
-        if found is None or found[0] != provider or not self.api_key:
-            return None
-        if self.api_base and self.api_base.rstrip("/") != (litellm_base(provider) or ""):
-            return None
-        return self.api_key
+        own = litellm_base(found[0]) if found else None
+        base = (self.api_base or "").rstrip("/")
+        return base if base and base != own else None
 
 
 def user_settings(user: str) -> LLMSettings:
@@ -179,7 +191,8 @@ def deepl_key() -> str | None:
 
 
 def masked(user: str) -> dict[str, str | None]:
-    """The user's model and keys for the app: the keys only as "…a1B2", None when not set."""
+    """The user's model, its custom address and keys for the app: the keys only as "…a1B2",
+    None when not set."""
     from .redact import mask
 
     lines = _user_lines(user)
@@ -189,6 +202,7 @@ def masked(user: str) -> dict[str, str | None]:
 
     return {
         "model": lines.get("MNEMA_MODEL"),
+        "base": user_settings(user).custom_base,
         "key": hidden("MNEMA_API_KEY"),
         "asr_key": hidden("MNEMA_ASR_API_KEY"),
         "deepl_key": hidden("DEEPL_API_KEY"),
@@ -198,12 +212,13 @@ def masked(user: str) -> dict[str, str | None]:
 def current_line() -> str:
     """ "Current: gemini/gemini-flash-latest, key …a1B2" or "Model not set up", for the model
     window. The key is never shown in full."""
+    from .providers import shown_name
     from .redact import mask
 
     settings = LLMSettings()
-    model = settings.model
-    if not model:
+    if not settings.model:
         return _("Model not set up")
+    model = shown_name(settings.model, settings.custom_base)
     env = bool(os.environ.get("MNEMA_MODEL"))
     if settings.api_key:
         key = mask(settings.api_key)
@@ -222,15 +237,17 @@ def _env_path(user: str | None) -> Path | None:
     return None if user is None else users.user_env_file(user)
 
 
-def save_model(model: str, api_key: str, *, user: str | None = None) -> None:
+def save_model(
+    model: str, api_key: str, *, base: str | None = None, user: str | None = None
+) -> None:
     """MNEMA_MODEL and MNEMA_API_KEY as lines of the user's file on the server (None: this
     machine's ~/.config/mnema/.env) in one file replacement, so the server never reads a model
-    without its key. The previous model's MNEMA_API_BASE is dropped: credentials_for supplies
-    the provider's address."""
+    without its key. base is a custom address; without it the previous model's MNEMA_API_BASE is
+    dropped: credentials_for supplies the provider's address."""
     from .. import config
 
     config.set_env(
-        {"MNEMA_MODEL": model, "MNEMA_API_KEY": api_key, "MNEMA_API_BASE": None},
+        {"MNEMA_MODEL": model, "MNEMA_API_KEY": api_key, "MNEMA_API_BASE": base},
         path=_env_path(user),
     )
 

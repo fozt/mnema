@@ -232,7 +232,7 @@ extension FormField {
     var initial: String {
         switch kind {
         case .choice: choices.first(where: \.checked)?.key ?? ""
-        case .text: value
+        case .text, .line: value
         case .secret: ""
         }
     }

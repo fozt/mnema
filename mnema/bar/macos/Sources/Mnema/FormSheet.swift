@@ -84,6 +84,9 @@ private struct FormFieldRow: View {
         switch field.kind {
         case .secret:
             SecureField(field.label, text: value, prompt: Text(field.placeholder))
+        case .line:
+            TextField(field.label, text: value, prompt: Text(field.placeholder))
+                .autocorrectionDisabled()
         case .choice:
             Picker(field.label, selection: value) {
                 ForEach(field.choices) { choice in  // .disabled has no effect on Picker items

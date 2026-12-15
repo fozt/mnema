@@ -1409,13 +1409,15 @@ def cmd_users(args) -> None:
         print(_("User {name} removed, the recordings stay", name=name))
         return
     from ..llm.config import user_settings
+    from ..llm.providers import shown_name
 
     devices = Counter(d.user for d in store.devices() if not d.revoked)
     table = Table(box=box.SIMPLE)
     for column in (_("Name"), _("Devices"), _("Model")):
         table.add_column(column)
     for user in store.users():
-        model = user_settings(user.name).model or _("no model")
+        saved = user_settings(user.name)
+        model = shown_name(saved.model, saved.custom_base) if saved.model else _("no model")
         table.add_row(Text(user.name), str(devices[user.name]), Text(model))
     _cli.console.print(table)
 

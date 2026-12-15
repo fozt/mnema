@@ -1,0 +1,36 @@
+{
+  "type": "form",
+  "id": 8,
+  "ask": {
+    "kind": "form",
+    "title": "Модель для пересказа",
+    "message": "Подойдёт любой сервис с API, совместимым с OpenAI",
+    "fields": [
+      {
+        "id": "base",
+        "label": "Адрес",
+        "kind": "line",
+        "placeholder": "https://api.example.com/v1",
+        "choices": [],
+        "value": "https://llm.example.com/v1",
+        "shown_by": ""
+      },
+      {
+        "id": "key",
+        "label": "Ключ API",
+        "kind": "secret",
+        "placeholder": "Оставить …a1B2",
+        "choices": [],
+        "value": "",
+        "shown_by": ""
+      }
+    ],
+    "rev": 0,
+    "error": "",
+    "busy": "",
+    "ok": "Далее",
+    "force": "",
+    "cancel": "Отменить",
+    "clear": []
+  }
+}

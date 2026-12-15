@@ -208,6 +208,7 @@ class Refusal(BaseModel):
 
     text: str
     key: bool  # True: the "Key" step again, otherwise "Model"
+    kind: ErrorKind = ErrorKind.OTHER
 
 
 def check_refusal(exc: BaseException | None) -> Refusal:
@@ -217,8 +218,9 @@ def check_refusal(exc: BaseException | None) -> Refusal:
         return Refusal(
             text=_("The model returned an empty answer: choose another model"), key=False
         )
-    key = classify(exc) in KEY_TROUBLE
+    kind = classify(exc)
+    key = kind in KEY_TROUBLE
     reason = human_sentence(exc)
     if key:
-        return Refusal(text=_("{reason}: enter another key", reason=reason), key=True)
-    return Refusal(text=_("{reason}: choose another model", reason=reason), key=False)
+        return Refusal(text=_("{reason}: enter another key", reason=reason), key=True, kind=kind)
+    return Refusal(text=_("{reason}: choose another model", reason=reason), key=False, kind=kind)

@@ -293,18 +293,19 @@ class FormFieldKind(StrEnum):
     SECRET = "secret"  # input is hidden; the engine never sends a value
     CHOICE = "choice"  # one of choices; the chosen one is Choice.checked
     TEXT = "text"  # several lines of plain text, starting from value
+    LINE = "line"  # one line of plain text, starting from value
 
 
 class FormField(BaseModel):
     """A form field: the app keeps what was typed and sends it only with a window event."""
 
-    id: str  # connection, provider, key, model
+    id: str  # connection, provider, base, key, model
     label: str
     kind: FormFieldKind = FormFieldKind.SECRET
     placeholder: str = ""
     # choice: key is the value in values, detail explains the option ("free")
     choices: list[Choice] = Field(default_factory=list)
-    value: str = ""  # text: what the field starts with; a secret never has one
+    value: str = ""  # text, line: what the field starts with; a secret never has one
     # id of a choice field: shown only while that choice is at this field's id; the values of
     # hidden fields are kept and sent too
     shown_by: str = ""
@@ -1000,14 +1001,14 @@ def _model_form(fields: list[FormField], *, ok: str = "Далее", **kw: Any) -
 
 
 def _model_provider() -> FormAsk:
-    from ..llm.providers import TITLES, Provider
+    from ..llm.providers import Provider, title
 
     field = FormField(
         id="provider",
         label="Провайдер",
         kind=FormFieldKind.CHOICE,
         choices=[
-            Choice(key=p.value, title=TITLES[p], checked=p == Provider.GEMINI) for p in Provider
+            Choice(key=p.value, title=title(p), checked=p == Provider.GEMINI) for p in Provider
         ],
     )
     return _model_form([field], message="Сейчас: gemini/gemini-flash-latest, ключ …a1B2")
@@ -1016,6 +1017,23 @@ def _model_provider() -> FormAsk:
 def _model_key() -> FormAsk:
     field = FormField(id="key", label="Ключ API", placeholder="Оставить …a1B2")
     return _model_form([field], message="Где взять ключ Gemini: aistudio.google.com/apikey")
+
+
+def _model_address() -> FormAsk:
+    """The Key step of a custom address."""
+    return _model_form(
+        [
+            FormField(
+                id="base",
+                label="Адрес",
+                kind=FormFieldKind.LINE,
+                placeholder="https://api.example.com/v1",
+                value="https://llm.example.com/v1",
+            ),
+            FormField(id="key", label="Ключ API", placeholder="Оставить …a1B2"),
+        ],
+        message="Подойдёт любой сервис с API, совместимым с OpenAI",
+    )
 
 
 def _model_choice() -> FormAsk:
@@ -1194,6 +1212,7 @@ def _samples() -> dict[str, BaseModel]:
         "out-form-close": FormMsg(id=7, ask=None),
         "out-ask-form-model-provider": AskMsg(id=8, ask=_model_provider()),
         "out-ask-form-model-key": AskMsg(id=8, ask=_model_key()),
+        "out-form-model-address": FormMsg(id=8, ask=_model_address()),
         "out-form-model-model": FormMsg(id=8, ask=_model_choice()),
         "out-ask-form-template": AskMsg(
             id=9,

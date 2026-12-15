@@ -461,6 +461,7 @@ class BarRuntime:
         self.server_llm = False  # the server node writes titles and summaries itself
         self.server_version: str | None = None  # the server's Mnema version from capabilities
         self.server_model: str | None = None  # the user's model on it, without the key (Mac)
+        self.server_model_base: str | None = None  # its custom address, if it has one
         self.server_asr_key: str | None = None  # the user's recognition key on it, masked (Mac)
         self.server_deepl = False  # the user's DeepL key is on it (Mac)
         self.hotkey_error = ""  # the shortcut did not fit or could not be registered
@@ -729,6 +730,7 @@ class BarRuntime:
     def menu_env(self) -> MenuEnv:
         """Connection, the models and the recognition list; keys only masked."""
         from .. import node_settings
+        from ..llm.providers import shown_name
 
         server = self.server
         here = _base.STANDALONE and server is None
@@ -738,7 +740,9 @@ class BarRuntime:
             server_auth=self.server_auth,
             server_name=self.server_name,
             server_llm=self.server_llm,
-            server_model=self.server_model,
+            server_model=shown_name(self.server_model, self.server_model_base)
+            if self.server_model
+            else None,
             server_deepl=self.server_deepl,
             server_records=self._server_records(),
             server_version=self.server_version,
@@ -823,7 +827,7 @@ class BarRuntime:
             caps = MnemaClient(url, token=Settings().token or None).health()
             auth = caps is None or caps.get("auth") is not False
             ok = caps is not None and auth
-            keys = self.server_asr_key, self.server_deepl
+            keys = self.server_model_base, self.server_asr_key, self.server_deepl
             if caps is None:  # no answer: what is known about it stays
                 name, llm, model = self.server_name, self.server_llm, self.server_model
                 version = self.server_version
@@ -838,7 +842,7 @@ class BarRuntime:
                     known = self._server_model_of(url)
                     if known is not None:
                         model, llm = known["model"], known["model"] is not None
-                        keys = known["asr_key"], known["deepl"]
+                        keys = known["base"], known["asr_key"], known["deepl"]
             if ok and self._asr_stale:
                 self._load_asr_choices()
             if not status:
@@ -851,6 +855,7 @@ class BarRuntime:
                 self.server_llm,
                 self.server_model,
                 self.server_version,
+                self.server_model_base,
                 self.server_asr_key,
                 self.server_deepl,
             ):
@@ -861,6 +866,7 @@ class BarRuntime:
                     self.server_llm,
                     self.server_model,
                     self.server_version,
+                    self.server_model_base,
                     self.server_asr_key,
                     self.server_deepl,
                 ) = now
@@ -885,6 +891,7 @@ class BarRuntime:
         model = found.get("model")
         return {
             "model": (model.strip()[:80] or None) if isinstance(model, str) else None,
+            "base": base if isinstance(base := found.get("base"), str) else None,
             "asr_key": asr[:16] if isinstance(asr := found.get("asr_key"), str) else None,
             "deepl": isinstance(found.get("deepl_key"), str),
         }
@@ -1086,7 +1093,10 @@ class BarRuntime:
             self._form(ServerFlow())
         elif key == "model_setup" and idle and _base.STANDALONE:  # on the server or this Mac
             server = self.summary_connection()
-            self._form(ModelFlow(server, current=self.server_model) if server else ModelFlow())
+            base = self.server_model_base if self.server_model else None
+            self._form(
+                ModelFlow(server, current=self.server_model, base=base) if server else ModelFlow()
+            )
         elif key == TEMPLATE_KEY:
             self._summary_template()
         elif key == "asr_key_setup" and idle and _base.STANDALONE:

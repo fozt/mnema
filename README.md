@@ -347,6 +347,11 @@ A Mac without a server reads it from `MNEMA_ASR_API_KEY` in `~/.config/mnema/.en
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) | For summaries we suggest `openai/gpt-6-luna`: under a cent per hour of conversation. Allow free models in the privacy settings |
 | DeepSeek | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) | Paid, very cheap |
 | OpenAI, Claude, Qwen, Groq | the provider's console | Paid |
+| Custom address | the service itself | Any service with an OpenAI-compatible API: a gateway, vLLM, Ollama. Enter its address, for example `https://api.example.com/v1`, and the key |
+
+At a custom address Mnema finds out by itself whether the model answers over Chat Completions,
+Responses or the Claude API. With a server connected, the server is the one that calls the service,
+so the address must be public; without a server, one in your home network works too.
 
 One recording costs one request; a transcript longer than the model takes at once goes in
 parts. With a server connected, the window saves the model and the key on the server under your

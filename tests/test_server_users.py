@@ -150,6 +150,7 @@ def test_every_server_answer_works_in_the_server_mode_with_the_user_keys(
     assert cloud not in {choice["id"] for choice in owner_asr["choices"]}
     assert model == {
         "model": "deepseek/deepseek-chat",
+        "base": None,
         "key": "…z9Y8",
         "asr_key": "…r7S6",
         "deepl_key": None,

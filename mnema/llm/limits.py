@@ -18,6 +18,9 @@ class Limits(BaseModel):
 
 
 _DEFAULT = Limits(input_tokens=32_768, output_tokens=8_192)
+# models newer than litellm's list: none of these families has had less for years
+_LARGE = Limits(input_tokens=128_000, output_tokens=16_384)
+_LARGE_FAMILIES = ("gpt-", "claude-", "gemini-")
 
 _ONE_PASS_MAX = 300_000  # one-pass cap: quality on very long input was never measured
 _PROMPT_TOKENS = 2_000  # the instructions
@@ -56,11 +59,14 @@ def _described(creds: Credentials) -> Limits | None:
 
 
 def _litellm(creds: Credentials) -> Limits | None:
+    from .providers import RESPONSES
+
     try:
         import litellm
 
         litellm.suppress_debug_info = True
-        info = litellm.get_model_info(creds.model)
+        # the list knows the model, not the protocol a gateway serves it over
+        info = litellm.get_model_info(creds.model.replace(RESPONSES, "openai/", 1))
     except Exception:  # noqa: BLE001 - unknown to litellm or no litellm
         return None
     return Limits(
@@ -72,7 +78,7 @@ def _litellm(creds: Credentials) -> Limits | None:
 def model_limits(creds: Credentials) -> Limits:
     """Input and output limits: the Gemini, Claude or OpenRouter description without a custom
     address (providers.model_info, once per process), then litellm.get_model_info, then
-    32768/8192 with a warning in the log."""
+    32768/8192 (128000/16384 for a new GPT, Claude or Gemini) with a warning in the log."""
     out = Limits()
     for source in (lambda: _described(creds), lambda: _litellm(creds)):
         if out.input_tokens and out.output_tokens:
@@ -84,9 +90,11 @@ def model_limits(creds: Credentials) -> Limits:
             )
     if not (out.input_tokens and out.output_tokens):
         logger.warning("limits of %s are unknown", creds.name)
+        family = creds.name.rpartition("/")[2].startswith(_LARGE_FAMILIES)
+        guess = _LARGE if family else _DEFAULT
         out = Limits(
-            input_tokens=out.input_tokens or _DEFAULT.input_tokens,
-            output_tokens=out.output_tokens or _DEFAULT.output_tokens,
+            input_tokens=out.input_tokens or guess.input_tokens,
+            output_tokens=out.output_tokens or guess.output_tokens,
         )
     return out
 

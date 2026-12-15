@@ -129,5 +129,9 @@
   "The model reads this with every transcript: by your name it knows your tasks, by the terms it fixes recognition errors.": "Модель читает это с каждой расшифровкой: по имени узнаёт ваши задачи, по терминам исправляет ошибки распознавания.",
   "Text": "Текст",
   "My name is Anna, I am a team lead. Terms: Power BI, SQL, MR.": "Меня зовут Аня, я тимлид. Термины: Power BI, SQL, MR.",
-  "Too long: at most {limit} characters": "Слишком длинно: не больше {limit} знаков"
+  "Too long: at most {limit} characters": "Слишком длинно: не больше {limit} знаков",
+  "Address": "Адрес",
+  "Any service with an OpenAI-compatible API": "Подойдёт любой сервис с API, совместимым с OpenAI",
+  "A model name is required": "Нужно название модели",
+  "The server is older than this app. Update the server": "На сервере старая версия Mnema. Обновите сервер"
 }

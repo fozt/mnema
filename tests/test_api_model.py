@@ -109,7 +109,9 @@ def _lines(user: str) -> str:
 def test_a_user_sets_her_model_from_the_app(srv, net, llm) -> None:
     client, _http, _tokens = srv
     anna = client("anna")
-    assert anna.model() == {"model": None, "key": None, "asr_key": None, "deepl_key": None}
+    assert anna.model() == {
+        "model": None, "base": None, "key": None, "asr_key": None, "deepl_key": None,
+    }  # fmt: skip
     checked = anna.model_key("gemini", GOOD)
     assert checked["recommended"] == "gemini-flash-latest"
     assert {"id": "gemini-flash-latest", "title": "gemini-flash-latest", "free": False} in (
@@ -117,7 +119,8 @@ def test_a_user_sets_her_model_from_the_app(srv, net, llm) -> None:
     )
     saved = anna.save_model("gemini/gemini-flash-latest", GOOD)
     assert saved == {
-        "model": "gemini/gemini-flash-latest", "key": "…Good", "asr_key": None, "deepl_key": None,
+        "model": "gemini/gemini-flash-latest", "base": None, "key": "…Good",
+        "asr_key": None, "deepl_key": None,
     }  # fmt: skip
     assert llm.calls[-1]["api_key"] == GOOD
     assert GOOD in _lines("anna") and not users.user_env_file(users.OWNER).exists()
@@ -198,7 +201,13 @@ def test_removing_the_model_keeps_the_other_keys(srv, net, llm) -> None:
     anna.save_model("gemini/gemini-flash-latest", GOOD)
     anna.save_deepl_key(DEEPL)
     anna.remove_model()
-    assert anna.model() == {"model": None, "key": None, "asr_key": None, "deepl_key": "…d:fx"}
+    assert anna.model() == {
+        "model": None,
+        "base": None,
+        "key": None,
+        "asr_key": None,
+        "deepl_key": "…d:fx",
+    }
 
 
 def test_recognition_and_deepl_keys_are_checked_and_removed_with_null(srv, net) -> None:
@@ -252,3 +261,94 @@ def test_keys_from_request_bodies_never_reach_the_log(srv, net, llm, caplog) -> 
     for key in (OTHER, DEEPL, OPENAI):
         logging.getLogger("mnema.test").warning("refused: %s", key)
     assert not any(key in caplog.text for key in (OTHER, DEEPL, OPENAI))
+
+
+BASE = "https://llm.example.com/v1"
+GATE = "gateway-" + "k" * 30 + "Gate"
+
+
+@pytest.fixture
+def gateway(monkeypatch, net) -> list[httpx.Request]:
+    """A service at BASE that lists its models; its name resolves to a public address."""
+    import socket
+
+    asked: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.example.com":
+            return net(request)
+        asked.append(request)
+        if request.headers["authorization"] != f"Bearer {GATE}":
+            return httpx.Response(401, json={"error": {"message": "Incorrect API key"}})
+        return httpx.Response(200, json={"data": [{"id": "gpt-5.5"}, {"id": "claude-sonnet-5"}]})
+
+    monkeypatch.setattr(providers, "TRANSPORT", httpx.MockTransport(answer))
+    hosts = {"llm.example.com": "93.184.216.34", "inside.example.com": "10.0.0.5"}
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, *a, **k: [(2, 1, 6, "", (hosts[host], 0))]
+    )
+    return asked
+
+
+def test_a_model_by_its_own_address_is_saved_with_the_protocol_that_answered(
+    srv, gateway, llm
+) -> None:
+    """A custom address: the server lists its models and tries the protocols until one answers;
+    the address is kept with the model, and the summary goes there with its own key."""
+    client, _http, _tokens = srv
+    anna = client("anna")
+    listed = anna.model_key("custom", GATE, "llm.example.com")
+    assert [m["id"] for m in listed["models"]] == ["gpt-5.5", "claude-sonnet-5"]
+    assert str(gateway[-1].url) == f"{BASE}/models"
+
+    llm.answers["openai/gpt-5.5"] = model_stubs.error("Not Found", 404)
+    saved = anna.save_model("custom/gpt-5.5", GATE, BASE)
+    assert (saved["model"], saved["base"], saved["key"]) == (
+        "openai/responses/gpt-5.5", BASE, "…Gate",
+    )  # fmt: skip
+    call = llm.calls[-1]
+    assert (call["api_base"], call["api_key"]) == (BASE, GATE)
+    assert call["extra_body"] == {"store": False}  # the calls are not kept at the provider
+
+    for name in ("openai/claude-sonnet-5", "openai/responses/claude-sonnet-5"):
+        llm.answers[name] = model_stubs.error("Not Found", 404)
+    assert anna.save_model("custom/claude-sonnet-5", None, BASE)["model"] == (
+        "anthropic/claude-sonnet-5"
+    )
+    assert llm.calls[-1]["api_base"] == "https://llm.example.com"  # litellm adds /v1 itself
+    assert anna.save_model("gemini/gemini-flash-latest", GOOD)["base"] is None
+
+
+def test_a_saved_key_never_goes_to_another_address(srv, gateway, llm) -> None:
+    """Only the address changed: the saved key stays where it was, the new one needs its own."""
+    client, _http, _tokens = srv
+    anna = client("anna")
+    anna.save_model("custom/gpt-5.5", GATE, BASE)
+    seen, calls = len(gateway), len(llm.calls)
+    other = "https://llm.example.com/other"
+    with pytest.raises(ServerError, match="Нужен ключ|key is required"):
+        anna.model_key("custom", None, other)
+    with pytest.raises(ServerError, match="Нужен ключ|key is required"):
+        anna.save_model("custom/gpt-5.5", None, other)
+    with pytest.raises(ServerError):
+        anna.save_model("openai/gpt-5.5", None)  # nor to the provider whose API it speaks
+    assert (len(gateway), len(llm.calls)) == (seen, calls)
+
+
+@pytest.mark.parametrize("base", ["https://inside.example.com/v1", "http://llm.example.com/v1", ""])
+def test_the_server_asks_only_public_https_addresses(srv, gateway, llm, base) -> None:
+    client, _http, _tokens = srv
+    anna = client("anna")
+    with pytest.raises(ServerError):
+        anna.model_key("custom", GATE, base)
+    with pytest.raises(ServerError):
+        anna.save_model("custom/gpt-5.5", GATE, base)
+    assert gateway == [] and llm.calls == []
+
+
+def test_a_refused_key_ends_the_search_for_the_protocol(srv, gateway, llm) -> None:
+    client, _http, _tokens = srv
+    llm.answers["openai/gpt-5.5"] = model_stubs.error("Incorrect API key", 401)
+    with pytest.raises(ServerError) as refused:
+        client("anna").save_model("custom/gpt-5.5", GATE, BASE)
+    assert refused.value.retry == "key" and len(llm.calls) == 1

@@ -37,5 +37,9 @@
   "Shortening the summary: part {i} of {n}…": "Сокращаю пересказ: часть {i} из {n}…",
   "Could not shorten the text to the size the model accepts": "Не удалось сократить текст до размера, который принимает модель",
   "Writing the summary and title…": "Составляю пересказ и название…",
-  "Translation: part {i} of {n}": "Перевод: часть {i} из {n}"
+  "Translation: part {i} of {n}": "Перевод: часть {i} из {n}",
+  "Custom address": "Свой адрес",
+  "An address is required": "Нужен адрес",
+  "This is not an address. Example: {example}": "Это не адрес. Пример: {example}",
+  "The address must start with https://": "Адрес должен начинаться с https://"
 }

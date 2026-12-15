@@ -8,9 +8,11 @@ MnemaClient in the server window uses it too.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from datetime import datetime, time, timedelta
 from enum import StrEnum
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from pydantic import BaseModel
@@ -27,6 +29,7 @@ class Provider(StrEnum):
     QWEN = "qwen"
     OPENROUTER = "openrouter"
     GROQ = "groq"
+    CUSTOM = "custom"  # any service by its address; its key and address go together
 
 
 TITLES: dict[Provider, str] = {
@@ -37,6 +40,7 @@ TITLES: dict[Provider, str] = {
     Provider.QWEN: "Qwen",
     Provider.OPENROUTER: "OpenRouter",
     Provider.GROQ: "Groq",
+    Provider.CUSTOM: "Custom address",  # translated where shown (title)
 }
 # recommended model (the model window, /api/model/key): if the key lists it, else the first
 _RECOMMENDED: dict[Provider, str] = {
@@ -52,6 +56,7 @@ _PREFIX: dict[Provider, str] = {
     Provider.QWEN: "dashscope",
     Provider.OPENROUTER: "openrouter",
     Provider.GROQ: "groq",
+    Provider.CUSTOM: "custom",  # the window and the API only; saved as one of custom_names
 }
 # Singapore: keys are regional and litellm defaults to Beijing, so the base is always passed
 QWEN_BASE = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
@@ -76,6 +81,7 @@ KEY_PAGES: dict[Provider, str] = {
     Provider.OPENROUTER: "openrouter.ai/settings/keys",
     Provider.GROQ: "console.groq.com/keys",
 }
+EXAMPLE_BASE = "https://api.example.com/v1"
 BAD_KEY = "The key has invalid characters. Copy it again"
 
 TRANSPORT: httpx.BaseTransport | None = None  # tests: httpx.MockTransport
@@ -113,6 +119,78 @@ _GROQ = "https://api.groq.com/openai/v1"
 # dated snapshot suffix: -20250929, -2025-08-07, -09-2025, -001
 _DATED = re.compile(r"-(\d{8}|\d{4}-\d{2}-\d{2}|\d{2}-\d{4}|\d{3})$")
 _CLAUDE_SNAPSHOT = re.compile(r"-\d{8}$")
+
+
+def title(provider: Provider) -> str:
+    """The provider's name for the user: a brand as it is, "Custom address" in her language."""
+    return _("Custom address") if provider == Provider.CUSTOM else TITLES[provider]
+
+
+# litellm's prefix for OpenAI's Responses API: some gateways serve GPT models only over it
+RESPONSES = "openai/responses/"
+# what a service at a custom address may speak, in the order it is tried
+_PROTOCOLS = ("openai/", RESPONSES, "anthropic/")
+_ENDPOINTS = ("/chat/completions", "/responses", "/messages", "/models")
+
+
+def custom_names(model: str) -> list[str]:
+    """The litellm names of a model at a custom address, one per protocol."""
+    return [prefix + model for prefix in _PROTOCOLS]
+
+
+def plain_name(litellm_name: str) -> str:
+    """The model name without the litellm prefix and the protocol."""
+    for prefix in (RESPONSES, *_PROTOCOLS):
+        if litellm_name.startswith(prefix):
+            return litellm_name.removeprefix(prefix)
+    return litellm_name.partition("/")[2] or litellm_name
+
+
+def shown_name(litellm_name: str, base: str | None) -> str:
+    """The model for the user: "gemini/gemini-flash-latest", at a custom address
+    "gpt-5.5 · api.example.com"."""
+    if not base:
+        return litellm_name
+    return f"{plain_name(litellm_name)} · {urlsplit(base).hostname or base}"
+
+
+def _local_host(host: str) -> bool:
+    """This computer or the home network: the only places where plain http is fine."""
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return "." not in host or host.endswith((".local", ".localhost", ".lan", ".internal"))
+
+
+def custom_base(typed: str) -> str:
+    """The typed address as an API base: https:// and /v1 are added when left out, an endpoint
+    pasted whole loses its tail. The key goes there, so plain http is only for the home network.
+    Not an address: MediaError."""
+    from ..core.base import MediaError
+
+    text = typed.strip().rstrip("/")
+    if not text:
+        raise MediaError(_("An address is required"))
+    try:
+        parts = urlsplit(text if "://" in text else f"https://{text}")
+        host, _port = parts.hostname or "", parts.port
+    except ValueError:
+        host, parts = "", urlsplit("")
+    if (
+        parts.scheme not in ("http", "https")
+        or not host
+        or any(c.isspace() for c in text)
+        or parts.username is not None
+        or parts.query
+        or parts.fragment
+    ):
+        raise MediaError(_("This is not an address. Example: {example}", example=EXAMPLE_BASE))
+    if parts.scheme == "http" and not _local_host(host):
+        raise MediaError(_("The address must start with https://"))
+    path = parts.path
+    for tail in _ENDPOINTS:
+        path = path.removesuffix(tail)
+    return urlunsplit((parts.scheme, parts.netloc, path.rstrip("/") or "/v1", "", ""))
 
 
 def _headers(provider: Provider, key: str) -> dict[str, str]:
@@ -172,9 +250,11 @@ def _openrouter_info(item: dict) -> ModelInfo:
     )
 
 
-def _raw_models(provider: Provider, key: str, timeout: float) -> list[ModelInfo]:
+def _raw_models(
+    provider: Provider, key: str, timeout: float, base: str | None = None
+) -> list[ModelInfo]:
     """The provider's models as listed (provider order; OpenAI newest first; OpenRouter only
-    text-output models, no images or audio)."""
+    text-output models, no images or audio). base — the address of Provider.CUSTOM."""
     if provider == Provider.OPENROUTER:
         data = _get(provider, key, f"{_OPENROUTER}/models", timeout)  # the list is public
         return [
@@ -193,9 +273,9 @@ def _raw_models(provider: Provider, key: str, timeout: float) -> list[ModelInfo]
     if provider == Provider.CLAUDE:
         data = _get(provider, key, f"{_CLAUDE}?limit=1000", timeout)
         return [_claude_info(m) for m in data.get("data", [])]
-    if provider == Provider.QWEN:
+    if provider in (Provider.QWEN, Provider.CUSTOM):
         try:
-            data = _get(provider, key, f"{QWEN_BASE}/models", timeout)
+            data = _get(provider, key, f"{base or QWEN_BASE}/models", timeout)
         except ProviderError as e:
             if e.status_code == 404:  # no list: the model is typed in by hand
                 return []
@@ -242,22 +322,26 @@ def _ordered(provider: Provider, models: list[ModelInfo]) -> list[ModelInfo]:
     return sorted(out.values(), key=group)
 
 
-def list_models(provider: Provider, key: str, *, timeout: float = 10.0) -> list[ModelInfo]:
+def list_models(
+    provider: Provider, key: str, *, timeout: float = 10.0, base: str | None = None
+) -> list[ModelInfo]:
     """The key's models, filtered and ordered (chat only, dated snapshots hidden when the
     undated name exists, -latest first; OpenRouter: free first).
     Raises ProviderError | httpx.HTTPError."""
-    models = _raw_models(provider, key, timeout)
+    models = _raw_models(provider, key, timeout, base)
     if provider == Provider.OPENROUTER:
         return sorted(models, key=lambda m: not m.free)
     return _ordered(provider, models)
 
 
-def key_models(provider: Provider, key: str, *, timeout: float = 10.0) -> list[ModelInfo]:
+def key_models(
+    provider: Provider, key: str, *, timeout: float = 10.0, base: str | None = None
+) -> list[ModelInfo]:
     """Check the key and get its models (GET only); OpenRouter's list is public, so GET /key
     checks the key. Raises ProviderError | httpx.HTTPError."""
     if provider == Provider.OPENROUTER:
         _get(provider, key, f"{_OPENROUTER}/key", timeout)
-    return list_models(provider, key, timeout=timeout)
+    return list_models(provider, key, timeout=timeout, base=base)
 
 
 def key_problem(provider: Provider, key: str) -> str:
@@ -268,12 +352,14 @@ def key_problem(provider: Provider, key: str) -> str:
     if not all(" " < c <= "~" for c in key):
         return _(BAD_KEY)
     other = key_looks_like(key)
-    if other is not None and other != provider:
+    if other is not None and provider not in (other, Provider.CUSTOM):
         return _("This is a {provider} key", provider=TITLES[other])
     return ""
 
 
-def check_key(provider: Provider, key: str, *, timeout: float = 10.0) -> list[ModelInfo]:
+def check_key(
+    provider: Provider, key: str, *, timeout: float = 10.0, base: str | None = None
+) -> list[ModelInfo]:
     """The "Key" step of the model window (here or /api/model/key): the key is hidden in the
     log first, then key_problem, then key_models. A refusal is a MediaError for the user:
     key_problem or the provider's reason, capitalized."""
@@ -287,7 +373,7 @@ def check_key(provider: Provider, key: str, *, timeout: float = 10.0) -> list[Mo
     if problem:
         raise MediaError(problem)
     try:
-        return key_models(provider, key, timeout=timeout)
+        return key_models(provider, key, timeout=timeout, base=base)
     except (ProviderError, httpx.HTTPError, ValueError) as e:
         raise MediaError(human_sentence(e)) from e
 

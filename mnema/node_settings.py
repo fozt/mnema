@@ -72,9 +72,12 @@ def model() -> str | None:
     and the app window: its name when set with a key (LLMSettings.cloud), else None; the key
     is never given out."""
     from .llm.config import LLMSettings
+    from .llm.providers import shown_name
 
     settings = LLMSettings()
-    return settings.model if settings.cloud else None
+    if not settings.cloud or not settings.model:
+        return None
+    return shown_name(settings.model, settings.custom_base)
 
 
 def current() -> dict:

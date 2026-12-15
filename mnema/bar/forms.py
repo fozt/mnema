@@ -188,18 +188,30 @@ class ModelFlow:
     window closes, and in redact; the window state shows only "Keep …a1B2".
     With a connected server (server) the model is the user's on the server: the same steps go to
     /api/model* and the server checks and keeps it; this Mac's .env is not touched. current is
-    the server's model as the settings know it. saved: the model was kept, by the server also
-    when the window closed during its check."""
+    the server's model as the settings know it, base its custom address. For Provider.CUSTOM the
+    Key step also asks for the address, and the check finds the protocol (claude.check_custom).
+    saved: the model was kept, by the server also when the window closed during its check."""
 
-    def __init__(self, server: Connection | None = None, *, current: str | None = None) -> None:
+    def __init__(
+        self,
+        server: Connection | None = None,
+        *,
+        current: str | None = None,
+        base: str | None = None,
+    ) -> None:
         from ..llm.config import LLMSettings
 
         self.closed = False
         self.saved = False
         self._server = _user_server(server)
-        self._current = current if server is not None else LLMSettings().model
+        mine = LLMSettings()
+        self._current = current if server is not None else mine.model
+        self._current_base = base if server is not None else mine.custom_base
         found = providers.provider_of(self._current or "")
         self._provider = found[0] if found else Provider.GEMINI
+        if self._current_base:
+            self._provider = Provider.CUSTOM
+        self._base: str | None = None  # the address of this window's custom provider
         self._step = "provider"
         self._key = ""
         self._saved: str | None = None  # the server's key of the current model, as a mask
@@ -213,17 +225,17 @@ class ModelFlow:
     def ask(self) -> FormAsk:
         return self._provider_form()
 
-    def _form(self, field: FormField, message: str, **kw) -> FormAsk:
-        return FormAsk(title=_("Summary model"), message=message, fields=[field], **kw)
+    def _form(self, *fields: FormField, message: str = "", **kw) -> FormAsk:
+        return FormAsk(title=_("Summary model"), message=message, fields=list(fields), **kw)
 
     def _current_line(self) -> str:
         from ..llm.config import current_line
 
         if self._server is None:
             return current_line()
-        return (
-            _("Current: {model}", model=self._current) if self._current else _("Model not set up")
-        )
+        if not self._current:
+            return _("Model not set up")
+        return _("Current: {model}", model=providers.shown_name(self._current, self._current_base))
 
     def _provider_form(self, error: str = "") -> FormAsk:
         self._step = "provider"
@@ -232,10 +244,11 @@ class ModelFlow:
             label=_("Provider"),
             kind=FormFieldKind.CHOICE,
             choices=[
-                Choice(key=p.value, title=TITLES[p], checked=p == self._provider) for p in Provider
+                Choice(key=p.value, title=providers.title(p), checked=p == self._provider)
+                for p in Provider
             ],
         )
-        return self._form(field, self._current_line(), ok=_("Next"), error=error)
+        return self._form(field, message=self._current_line(), ok=_("Next"), error=error)
 
     def _saved_key(self) -> str | None:
         """The saved key of the chosen provider as a mask: this Mac's, or the server's when its
@@ -246,11 +259,15 @@ class ModelFlow:
         if self._server is None:
             saved = LLMSettings().provider_key(self._provider)
             return mask(saved) if saved else None
+        if self._provider == Provider.CUSTOM or self._current_base:
+            custom = self._provider == Provider.CUSTOM and self._current_base
+            return self._saved if custom else None
         found = providers.provider_of(self._current or "")
         return self._saved if found and found[0] == self._provider else None
 
-    def _key_form(self, error: str = "") -> FormAsk:
-        """A refused key comes back with the error and a cleared field."""
+    def _key_form(self, error: str = "", *, clear: bool = False) -> FormAsk:
+        """A refused key comes back with the error and a cleared field; at a custom address the
+        address may be to blame, so the key is cleared only when it was refused itself (clear)."""
         self._step = "key"
         saved = self._saved_key()
         field = FormField(
@@ -258,15 +275,38 @@ class ModelFlow:
             label=_("API key"),
             placeholder=_("Keep {key}", key=saved) if saved else "",
         )
+        if self._provider == Provider.CUSTOM:
+            address = FormField(
+                id="base",
+                label=_("Address"),
+                kind=FormFieldKind.LINE,
+                placeholder=providers.EXAMPLE_BASE,
+                value=self._base or self._current_base or "",
+            )
+            return self._form(
+                address,
+                field,
+                message=_("Any service with an OpenAI-compatible API"),
+                ok=_("Next"),
+                error=error,
+                clear=["key"] if clear else [],
+            )
         page = _(
             "Get a {provider} key: {page}",
             provider=TITLES[self._provider],
             page=KEY_PAGES[self._provider],
         )
-        return self._form(field, page, ok=_("Next"), error=error, clear=["key"] if error else [])
+        return self._form(
+            field, message=page, ok=_("Next"), error=error, clear=["key"] if error else []
+        )
 
     def _model_form(self, chosen: str | None, error: str = "") -> FormAsk:
         self._step = "model"
+        if not self._models and self._provider == Provider.CUSTOM:  # the service lists nothing
+            typed = FormField(
+                id="model", label=_("Model"), kind=FormFieldKind.LINE, value=chosen or ""
+            )
+            return self._form(typed, ok=_("Check and save"), error=error)
         models = self._models or [ModelInfo(id=chosen or "")]
         field = FormField(
             id="model",
@@ -282,7 +322,7 @@ class ModelFlow:
                 for m in models
             ],
         )
-        return self._form(field, "", ok=_("Check and save"), error=error)
+        return self._form(field, ok=_("Check and save"), error=error)
 
     def _stop_if_closed(self, _fraction: float | None, _message: str) -> None:
         if self.closed:
@@ -302,6 +342,12 @@ class ModelFlow:
                 model, key = found.get("model"), found.get("key")
                 self._current = model if isinstance(model, str) else None
                 self._saved = key if isinstance(key, str) else None
+                base = found.get("base")
+                self._current_base = base if isinstance(base, str) else None
+            if self._provider == Provider.CUSTOM and found and "base" not in found:
+                return self._provider_form(
+                    _("The server is older than this app. Update the server")
+                )
         return self._key_form()
 
     def _check_key(self, typed: str) -> tuple[list[ModelInfo], str | None]:
@@ -310,8 +356,11 @@ class ModelFlow:
         from ..llm.config import LLMSettings
 
         if self._server is None:
-            key = typed or LLMSettings().provider_key(self._provider) or ""
-            models = providers.check_key(self._provider, key)
+            mine = LLMSettings()
+            same = self._base == (mine.custom_base if self._base else None)
+            # a saved key goes only to the address it was saved with
+            key = typed or (mine.provider_key(self._provider) if same else None) or ""
+            models = providers.check_key(self._provider, key, base=self._base)
             self._key = key
             return models, providers.recommended(self._provider, models)
         from ..llm.redact import add_secret
@@ -319,7 +368,7 @@ class ModelFlow:
         if typed:
             add_secret(typed)  # hidden in this Mac's log before it leaves
         keep = not typed and self._saved_key() is not None
-        answer = self._server.model_key(self._provider.value, None if keep else typed)
+        answer = self._server.model_key(self._provider.value, None if keep else typed, self._base)
         models = [
             ModelInfo(id=m["id"], free=bool(m.get("free")))
             for m in answer.get("models", [])
@@ -335,36 +384,41 @@ class ModelFlow:
         """Check the model and save it, here or on the server; a refusal returns to the step
         the check names."""
         from ..client import ServerError
-        from ..llm.claude import check_model
+        from ..llm.claude import check_custom, check_model
         from ..llm.config import credentials_for, save_model
 
         model = name.partition("/")[2]
         if self._server is not None:
             try:
-                self._server.save_model(name, self._key or None)
+                self._server.save_model(name, self._key or None, self._base)
             except ServerError as e:
                 if self.closed:
                     return None
                 return (
-                    self._key_form(str(e)) if e.retry == "key" else self._model_form(model, str(e))
+                    self._key_form(str(e), clear=True)
+                    if e.retry == "key"
+                    else self._model_form(model, str(e))
                 )
             except (MediaError, httpx.HTTPError) as e:
                 return None if self.closed else self._model_form(model, _error(e))
             self.saved = True
             return None
         try:
-            refusal = check_model(credentials_for(name, self._key), on=self._stop_if_closed)
+            if self._base:
+                name, refusal = check_custom(model, self._key, self._base, on=self._stop_if_closed)
+            else:
+                refusal = check_model(credentials_for(name, self._key), on=self._stop_if_closed)
         except _Closed:
             return None
         if self.closed:
             return None
         if refusal is not None:
             return (
-                self._key_form(refusal.text)
+                self._key_form(refusal.text, clear=True)
                 if refusal.key
                 else self._model_form(model, refusal.text)
             )
-        save_model(name, self._key)
+        save_model(name, self._key, base=self._base)
         self.saved = True
         return None
 
@@ -373,18 +427,32 @@ class ModelFlow:
             return self._choose_provider(values)
         if self._step == "key":
             try:
+                if self._provider == Provider.CUSTOM:
+                    self._base = values.get("base", "").strip()  # back in the field after an error
+                    self._base = providers.custom_base(self._base)
+                else:
+                    self._base = None
                 models, best = self._check_key(values.get("key", "").strip())
             except (MediaError, httpx.HTTPError) as e:
                 return self._key_form(_error(e))
-            if best is None:
+            if self._provider == Provider.CUSTOM:
+                now = providers.plain_name(self._current or "")
+                if self._base == self._current_base and (
+                    not models or now in {m.id for m in models}
+                ):
+                    best = now  # another look at the same service: the model in use
+            elif best is None:
                 return self._provider_form(
                     _("The provider returned no models. Choose another provider")
                 )
             self._models = models
             return self._model_form(best)
         best = providers.recommended(self._provider, self._models)
-        model = values.get("model", "")
-        if model not in {m.id for m in self._models}:
+        model = values.get("model", "").strip()
+        if not self._models and self._provider == Provider.CUSTOM:
+            if not model:
+                return self._model_form(None, _("A model name is required"))
+        elif model not in {m.id for m in self._models}:
             model = best or ""
         return self._save(providers.litellm_model(self._provider, model))
 

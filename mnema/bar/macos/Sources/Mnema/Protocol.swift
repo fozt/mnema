@@ -228,6 +228,7 @@ enum FormFieldKind: String, Codable, Hashable {
     case secret  // input is hidden; the engine never sends the value
     case choice  // one of choices; the selected one is Choice.checked
     case text  // several lines of plain text, starting from FormField.value
+    case line  // one line of plain text, starting from FormField.value
 }
 
 /// A form field: LiveForm keeps the input; the engine gets it only with a window event.

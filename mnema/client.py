@@ -283,16 +283,17 @@ class MnemaClient:
         """This user's model and keys on the server, keys masked (GET /api/model)."""
         return self._run(self._model_call("GET", "/api/model"))
 
-    def model_key(self, provider: str, key: str | None) -> dict:
+    def model_key(self, provider: str, key: str | None, base: str | None = None) -> dict:
         """Check a model key on the server: {"models": [...], "recommended": ...}; None — the
-        key saved there for this provider."""
-        body = {"provider": provider, "key": key}
+        key saved there for this provider. base — the address of the "custom" provider."""
+        body = {"provider": provider, "key": key} | ({"base": base} if base else {})
         return self._run(self._model_call("POST", "/api/model/key", body))
 
-    def save_model(self, model: str, key: str | None) -> dict:
+    def save_model(self, model: str, key: str | None, base: str | None = None) -> dict:
         """Check the model with the key and save both for this user (None — the saved key);
-        a refusal is a ServerError with retry "key" or "model"."""
-        return self._run(self._model_call("PUT", "/api/model", {"model": model, "key": key}))
+        a refusal is a ServerError with retry "key" or "model". base as in model_key."""
+        body = {"model": model, "key": key} | ({"base": base} if base else {})
+        return self._run(self._model_call("PUT", "/api/model", body))
 
     def remove_model(self) -> None:
         """Remove this user's model from the server; the other keys stay."""

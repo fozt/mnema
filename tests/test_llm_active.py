@@ -7,6 +7,7 @@ network (providers.TRANSPORT).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import types
@@ -591,3 +592,52 @@ def test_summary_in_parts_reports_progress_in_english(monkeypatch) -> None:
     assert "Writing the summary and title…" in seen
     assert str(no_model.value) == "No model configured"
     assert not [m for m in seen if _CYRILLIC.search(m)]
+
+
+def test_a_gateway_model_has_the_limits_of_the_model_itself(monkeypatch) -> None:
+    """openai/responses/… is a way to reach the model: litellm's list knows it without that."""
+    import litellm
+
+    known = {"max_input_tokens": 900_000, "max_output_tokens": 90_000}
+    asked: list[str] = []
+    monkeypatch.setattr(litellm, "get_model_info", lambda model: asked.append(model) or known)
+    creds = Credentials(
+        model="openai/responses/gpt-5.5", api_key="k", api_base="https://llm.example.com/v1"
+    )
+    assert limits.model_limits(creds).input_tokens == 900_000
+    assert asked == ["openai/gpt-5.5"] and creds.name == "gpt-5.5"
+
+
+def test_a_model_newer_than_the_list_still_takes_a_long_call_in_one_request(monkeypatch) -> None:
+    import litellm
+
+    monkeypatch.setattr(litellm, "get_model_info", lambda model: (_ for _ in ()).throw(KeyError()))
+
+    def room(model: str) -> int:
+        creds = Credentials(model=model, api_key="k", api_base="https://llm.example.com/v1")
+        return limits.one_pass_chars(creds, 4_000)
+
+    assert room("openai/responses/gpt-99-new") == room("anthropic/claude-new-99") == 300_000
+    assert room("openai/llama-new") < 100_000  # a small model of one's own may have less
+
+
+def test_a_new_model_over_responses_is_asked_for_a_stream(monkeypatch) -> None:
+    """litellm's built-in list is older than the model: the request itself must still ask for a
+    stream, or a gateway in front of Codex refuses it. The boundary here is the HTTP request."""
+    import litellm
+    from litellm.main import completion
+
+    sent: list[dict] = []
+
+    def post(self, request, **kw):
+        sent.append(json.loads(request.content))
+        return httpx.Response(400, json={"detail": "stop"}, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", post)
+    monkeypatch.setattr(litellm, "completion", completion)  # the real one, up to the request
+    creds = Credentials(
+        model="openai/responses/gpt-99-new", api_key="k", api_base="https://llm.example.com/v1"
+    )
+    with pytest.raises(Exception, match="stop"):
+        claude.ping(creds)
+    assert (sent[0]["stream"], sent[0]["store"]) == (True, False)

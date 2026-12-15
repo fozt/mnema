@@ -111,7 +111,8 @@ def test_provider_key_and_model_steps_save_the_checked_model(mac, monkeypatch, c
         "Модель для пересказа", "Модель не настроена", "Далее", "Отменить",
     )  # fmt: skip
     titles = [title for _, title, _, _ in _choices(first)]
-    assert titles == ["Gemini", "DeepSeek", "OpenAI", "Claude", "Qwen", "OpenRouter", "Groq"]
+    assert titles == ["Gemini", "DeepSeek", "OpenAI", "Claude", "Qwen", "OpenRouter", "Groq",
+                      "Свой адрес"]  # fmt: skip
     assert [key for key, _, _, checked in _choices(first) if checked] == ["gemini"]
 
     key_step = platform.submit(provider="gemini")
@@ -299,6 +300,7 @@ class _UserServer:
     def __init__(self, monkeypatch) -> None:
         self.state: dict[str, Any] = {
             "model": None,
+            "base": None,
             "key": None,
             "asr_key": None,
             "deepl_key": None,
@@ -340,7 +342,9 @@ class _UserServer:
                 200, json={"models": models, "recommended": "gemini-flash-latest"}
             )
         if path == "/api/model" and request.method == "PUT":
-            self.state.update(model=body["model"], key="…" + (body["key"] or GOOD)[-4:])
+            self.state.update(
+                model=body["model"], base=body.get("base"), key="…" + (body["key"] or GOOD)[-4:]
+            )
         elif path in ("/api/model/asr-key", "/api/model/deepl-key"):
             self.state[path.rsplit("/", 1)[1].replace("-", "_")] = "…" + body["key"][-4:]
         return httpx.Response(200, json=self.state)
@@ -553,3 +557,100 @@ def test_deepl_key_without_a_server_is_refused_and_saved_nowhere(monkeypatch, tm
     refused = KeyFlow("deepl", None).submit({"key": DEEPL}, force=False)
     assert refused is not None and refused.error == "Сервер не подключён"
     assert not user_env_file().exists() or not dotenv_values(user_env_file())
+
+
+def test_a_custom_address_asks_for_the_address_and_the_key(mac, monkeypatch) -> None:
+    """ "Custom address": one window with the address and the key, then the service's own models;
+    the settings show the model and where it is. Opened again, the address and the key stay."""
+    rt, platform = mac
+    asked: list[str] = []
+
+    def listing(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        if request.headers["authorization"] != "Bearer local-key":
+            return httpx.Response(401, json={"error": {"message": "Incorrect API key"}})
+        return httpx.Response(200, json={"data": [{"id": "big"}, {"id": "small"}]})
+
+    monkeypatch.setattr(providers, "TRANSPORT", httpx.MockTransport(listing))
+    stub = model_stubs.Litellm(monkeypatch)
+    platform.next()
+    step = platform.submit(provider="custom")
+    assert step is not None
+    assert [(f.id, f.kind, f.value) for f in step.fields] == [
+        ("base", FormFieldKind.LINE, ""), ("key", FormFieldKind.SECRET, ""),
+    ]  # fmt: skip
+    for base_typed, key, said in [
+        ("", "local-key", "Нужен адрес"),
+        ("не адрес", "local-key", "Это не адрес. Пример: https://api.example.com/v1"),
+        ("http://llm.example.com", "local-key", "Адрес должен начинаться с https://"),
+        ("llm.example.com", "", "Нужен ключ"),
+    ]:
+        refused = platform.submit(base=base_typed, key=key)
+        assert refused is not None and (refused.error, refused.clear) == (said, [])
+    assert asked == []
+    models = platform.submit(base="https://llm.example.com/v1/chat/completions", key="local-key")
+    assert models is not None and [key for key, *_ in _choices(models)] == ["big", "small"]
+    assert asked == ["https://llm.example.com/v1/models"]
+    assert platform.submit(model="small") is None
+    _join()
+    env = dotenv_values(user_env_file())
+    assert (env["MNEMA_MODEL"], env["MNEMA_API_BASE"], env["MNEMA_API_KEY"]) == (
+        "openai/small", "https://llm.example.com/v1", "local-key",
+    )  # fmt: skip
+    assert stub.calls[-1]["api_base"] == "https://llm.example.com/v1"
+    assert _settings_rows(rt)["Модель"].value == "small · llm.example.com"
+
+    rt.handle("model_setup")
+    again = platform.next()
+    assert again is not None
+    assert [key for key, *_, checked in _choices(again) if checked] == ["custom"]
+    step = platform.submit(provider="custom")
+    assert step is not None and step.fields[0].value == "https://llm.example.com/v1"
+    assert step.fields[1].placeholder == "Оставить …-key"
+    models = platform.submit(base="https://llm.example.com/v1", key="")
+    assert models is not None
+    assert [key for key, *_, checked in _choices(models) if checked] == ["small"]
+
+
+def test_a_service_without_a_model_list_takes_a_typed_name(mac, monkeypatch) -> None:
+    _rt, platform = mac
+    monkeypatch.setattr(
+        providers, "TRANSPORT", httpx.MockTransport(lambda request: httpx.Response(404))
+    )
+    model_stubs.Litellm(monkeypatch)
+    platform.next()
+    platform.submit(provider="custom")
+    step = platform.submit(
+        base="http://localhost:8080/v1", key="any"
+    )  # this computer: http is fine
+    assert step is not None and [(f.id, f.kind) for f in step.fields] == [
+        ("model", FormFieldKind.LINE)
+    ]
+    empty = platform.submit(model=" ")
+    assert empty is not None and empty.error == "Нужно название модели"
+    assert platform.submit(model="llama") is None
+    _join()
+    assert dotenv_values(user_env_file())["MNEMA_MODEL"] == "openai/llama"
+
+
+def test_a_custom_address_on_the_server(connected, monkeypatch) -> None:
+    """The server checks and keeps the address too; a server without this feature says to
+    update it instead of failing at the last step."""
+    rt, platform, server = connected
+    rt.handle("model_setup")
+    platform.next()
+    del server.state["base"]
+    old = platform.submit(provider="custom")
+    assert old is not None and [f.id for f in old.fields] == ["provider"]
+    assert old.error == "На сервере старая версия Mnema. Обновите сервер"
+    server.state["base"] = None
+    platform.submit(provider="custom")
+    models = platform.submit(base="llm.example.com", key=GOOD)
+    assert models is not None
+    where = {"base": "https://llm.example.com/v1"}
+    assert server.requests[-1][2] == {"provider": "custom", "key": GOOD, **where}
+    assert platform.submit(model="gemini-pro-latest") is None
+    _settled()
+    puts = [body for method, _path, body in server.requests if method == "PUT"]
+    assert puts == [{"model": "custom/gemini-pro-latest", "key": GOOD, **where}]
+    assert _settings_rows(rt)["Модель"].value == "gemini-pro-latest · llm.example.com"

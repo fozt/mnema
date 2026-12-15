@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from ..core.base import LANG_NAMES, STAMP, Progress, noop, parse_stamp, unstamped
 from ..i18n import _
 from . import limits, providers
-from .config import Credentials, LLMSettings
+from .config import Credentials, LLMSettings, credentials_for
 from .errors import ErrorKind, Refusal, check_refusal, classify, human_reason, retry_after
 from .notes import Cloud, LightNote
 
@@ -86,6 +86,14 @@ def _openrouter(model: str) -> dict:
     return {"effort": "low"} if model in _MUST_REASON else {"enabled": False}
 
 
+def _always_stream() -> None:
+    """litellm asks for the whole answer at once from a Responses model missing from its list,
+    which is older than new models; gateways in front of Codex answer only with a stream."""
+    from litellm.llms.openai.responses.transformation import OpenAIResponsesAPIConfig
+
+    OpenAIResponsesAPIConfig.should_fake_stream = lambda *_args, **_kw: False  # type: ignore[method-assign]
+
+
 def _stream_text(
     system: str,
     content: str,
@@ -114,7 +122,9 @@ def _stream_text(
     model = creds.model
     extra: dict = {"timeout": LLMSettings().timeout, "api_key": creds.api_key}
     if creds.api_base:
-        extra["api_base"] = creds.api_base
+        # litellm itself adds /v1 to an address of the Claude API
+        claude_api = model.startswith("anthropic/")
+        extra["api_base"] = creds.api_base.removesuffix("/v1") if claude_api else creds.api_base
     on(None, _("Waiting for the model to answer…"))
     retries = grown = 0
     while True:
@@ -129,6 +139,10 @@ def _stream_text(
                 # OpenRouter's own switch: a reasoning model otherwise spends the whole answer
                 # budget thinking; a model that must reason gets the least of it
                 kwargs = {"max_tokens": max_tokens, "extra_body": {"reasoning": _openrouter(model)}}
+            if model.startswith(providers.RESPONSES):
+                # not kept at the provider; gateways in front of Codex refuse it otherwise
+                kwargs["extra_body"] = {"store": False}
+                _always_stream()
             stream = litellm.completion(
                 model=model,
                 **kwargs,
@@ -225,6 +239,28 @@ def check_model(creds: Credentials, *, on: Progress = noop) -> Refusal | None:
             raise stopped[-1] from None
         return check_refusal(e)
     return None if answer else check_refusal(None)
+
+
+# a service that does not speak the protocol answers with one of these
+_OTHER_PROTOCOL = (ErrorKind.NO_MODEL, ErrorKind.OTHER)
+
+
+def check_custom(
+    model: str, api_key: str, base: str, *, on: Progress = noop
+) -> tuple[str, Refusal | None]:
+    """check_model at a custom address: the protocol is not known, so each is tried until one
+    answers. Its litellm name, or the first refusal; a refusal that is not about the protocol
+    (the key, the limit, no connection) ends the check."""
+    first: Refusal | None = None
+    names = providers.custom_names(model)
+    for name in names:
+        refusal = check_model(credentials_for(name, api_key, base), on=on)
+        if refusal is None:
+            return name, None
+        first = first or refusal
+        if refusal.kind not in _OTHER_PROTOCOL:
+            return name, refusal
+    return names[0], first
 
 
 def _failed(exc: BaseException, creds: Credentials) -> LightNote:

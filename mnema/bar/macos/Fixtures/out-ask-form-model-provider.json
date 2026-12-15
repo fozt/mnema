@@ -60,6 +60,13 @@
             "detail": "",
             "checked": false,
             "enabled": true
+          },
+          {
+            "key": "custom",
+            "title": "Свой адрес",
+            "detail": "",
+            "checked": false,
+            "enabled": true
           }
         ],
         "value": "",
