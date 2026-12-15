@@ -1,9 +1,10 @@
-"""The newest yt-dlp for link downloads, ahead of the one installed with Mnema.
+"""The newest yt-dlp for link downloads, ahead of the one installed with Mnema, if any.
 
 Sites (YouTube first) change often and yt-dlp follows within days, while the copy installed with
 Mnema waits for a Mnema release. Before a download the newest yt-dlp on PyPI goes to the cache
 (the wheels of yt-dlp and of the yt-dlp-ejs it pins, checked against PyPI's sha256) and is
-imported instead of the installed one. No network or a failed check leaves what is there.
+imported instead of the installed one. No network or a failed check leaves what is there. deno,
+which YouTube needs, comes the same way when this machine has none: links work in every install.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import hashlib
 import importlib
 import importlib.metadata
 import logging
+import platform
 import re
 import shutil
 import sys
@@ -30,7 +32,7 @@ TRANSPORT: httpx.BaseTransport | None = None  # tests: httpx.MockTransport
 FOLDER: Path | None = None  # tests: a temporary folder; None is the cache
 _PYPI = "https://pypi.org/pypi/{name}/{version}json"
 _TIMEOUT = 5.0
-_MAX_WHEEL = 50 * 1024 * 1024
+_MAX_WHEEL = 100 * 1024 * 1024
 _EJS_PIN = re.compile(r"^yt-dlp-ejs\s*==\s*([\w.]+)\s*;\s*extra\s*==\s*['\"]default['\"]")
 _checked = False  # one check per process: the cookies and the download share it
 
@@ -110,7 +112,7 @@ def _install(client: httpx.Client, latest: dict, on: Progress) -> None:
     files = [_wheel(latest)]
     if pins:
         files.append(_wheel(_release(client, "yt-dlp-ejs", pins[0])))
-    on(None, _("Updating yt-dlp to {version}…", version=version))
+    on(None, _("Downloading yt-dlp {version}…", version=version))
     root = folder()
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".new-", dir=root))
@@ -130,12 +132,10 @@ def _install(client: httpx.Client, latest: dict, on: Progress) -> None:
 
 
 def refresh(on: Progress = noop) -> None:
-    """Bring the newest yt-dlp from PyPI into the cache when it is newer than ours."""
-    installed = _installed()
-    if installed is None:  # no yt-dlp here at all: the download says what to install
-        return
-    cached = _cached()
-    current = max([installed, *([cached[0]] if cached else [])], key=_key)
+    """Bring the newest yt-dlp from PyPI into the cache when it is newer than ours or we have
+    none."""
+    installed, cached = _installed(), _cached()
+    current = max(installed or "0", cached[0] if cached else "0", key=_key)
     try:
         with _client() as client:
             latest = _release(client, "yt-dlp")
@@ -152,9 +152,10 @@ def _forget() -> None:
 
 
 def activate() -> None:
-    """Import yt-dlp from the cache when its version there is newer than the installed one."""
-    installed, cached = _installed(), _cached()
-    if installed is None or cached is None or _key(cached[0]) <= _key(installed):
+    """Import yt-dlp from the cache when its version there is newer than the installed one, or
+    none is installed."""
+    installed, cached = _installed() or "0", _cached()
+    if cached is None or _key(cached[0]) <= _key(installed):
         return
     path = str(cached[1])
     if path in sys.path:
@@ -179,3 +180,37 @@ def ensure(on: Progress = noop) -> None:
         _checked = True
         refresh(on)
     activate()
+
+
+def cached_deno() -> Path | None:
+    found = sorted((folder().parent / "deno").glob("*/deno"), key=lambda p: _key(p.parent.name))
+    return found[-1] if found else None
+
+
+def fetch_deno(on: Progress = noop) -> Path | None:
+    """deno of this system from PyPI (the wheel holds the official binary), kept in the cache;
+    None when it could not be brought."""
+    system = {"Darwin": "macosx", "Linux": "manylinux"}.get(platform.system())
+    machine = platform.machine()
+    root = folder().parent / "deno"
+    try:
+        with _client() as client:
+            latest = _release(client, "deno")
+            version = latest["info"]["version"]
+            file = next(
+                f
+                for f in latest["urls"]
+                if system and system in f["filename"] and f["filename"].endswith(f"{machine}.whl")
+            )
+            on(None, _("Downloading deno for YouTube, only the first time…"))
+            root.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".new-", dir=root) as tmp:
+                _unpack(client, file, Path(tmp))
+                binary = next(Path(tmp).glob("*.data/scripts/deno"))
+                binary.chmod(0o755)
+                target = root / version / "deno"
+                target.parent.mkdir(exist_ok=True)
+                return binary.replace(target)
+    except Exception as e:  # no network, a system without a wheel: node or bun may still do
+        logger.info("deno was not brought from PyPI: %s", e or type(e).__name__)
+        return None

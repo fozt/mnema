@@ -77,9 +77,13 @@ def browser_cookies_netscape(spec: str, urls: list[str]) -> str:
     from urllib.parse import urlparse
 
     from ..core import ytdlp
+    from ..core.download import NO_YTDLP
 
     ytdlp.ensure()
-    from yt_dlp.cookies import SUPPORTED_BROWSERS, extract_cookies_from_browser
+    try:
+        from yt_dlp.cookies import SUPPORTED_BROWSERS, extract_cookies_from_browser
+    except ImportError:
+        die(_(NO_YTDLP))
 
     name, _sep, profile = spec.partition(":")
     name, profile = name.strip().lower(), profile.strip()

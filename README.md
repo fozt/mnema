@@ -381,7 +381,7 @@ mnema compress screen.mov                       # HEVC, much smaller
 ```
 
 Before a link download Mnema takes the newest yt-dlp from PyPI: sites change often, and an older
-yt-dlp stops downloading from them.
+yt-dlp stops downloading from them. For YouTube it also brings deno when the computer has none.
 
 | Command | Purpose |
 |---|---|

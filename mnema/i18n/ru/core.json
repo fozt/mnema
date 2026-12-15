@@ -20,7 +20,8 @@
   "“{name}” is an audio container, but some parts are video: choose a video output (such as .mp4) or the merge command for an audio mix.": "«{name}» — аудио-контейнер, а среди частей есть видео: укажите видео-выход (например .mp4) или команду merge для аудио-микса.",
   "Merging video with audio-only files is not supported (no video stream: {files}). Merge them separately, or extract the audio as mp3 and merge that.": "Склейка видео с чисто аудио-файлами не поддержана (нет видеопотока: {files}). Склейте отдельно или извлеките аудио (mp3) и клейте звук.",
   "Some files have no audio track — merging without sound": "У части файлов нет аудиодорожки — склеиваю без звука",
-  "YouTube needs deno: install the mnema command again with uv tool install --force": "Для YouTube нужен deno: поставьте команду mnema заново через uv tool install --force",
+  "YouTube needs deno, and it did not download. Check the connection and try again": "Для YouTube нужен deno, но он не скачался. Проверьте подключение и попробуйте ещё раз",
+  "Downloading deno for YouTube, only the first time…": "Скачиваю deno для YouTube, только в первый раз…",
   "YouTube asks to sign in: add --cookies FILE or --cookies-from-browser chrome": "YouTube просит войти: добавьте --cookies файл или --cookies-from-browser chrome",
   "The content seems to need a login: add --cookies FILE or --cookies-from-browser chrome": "Похоже, контент за логином: добавьте --cookies файл или --cookies-from-browser chrome",
   "Empty download link": "Пустая ссылка для скачивания",
@@ -29,7 +30,7 @@
   "Could not resolve host {host}: {error}": "Не удалось разрешить хост {host}: {error}",
   "The link points to a forbidden address: {host} → {address}": "Ссылка ведёт на запрещённый адрес: {host} → {address}",
   "Cookies file not found: {path}": "Нет файла cookies: {path}",
-  "Links need yt-dlp. {hint}": "Для ссылок нужен yt-dlp. {hint}",
+  "Links need yt-dlp, and it did not download. Check the connection and try again": "Для ссылок нужен yt-dlp, но он не скачался. Проверьте подключение и попробуйте ещё раз",
   "Reinstall the mnema command: {url}": "Переустановите команду mnema: {url}",
   "Reinstall Mnema: ./install.sh client": "Переустановите Mnema: ./install.sh client",
   "Downloading video…": "Скачиваю видео…",
@@ -71,5 +72,5 @@
   "the recognition model did not download, check the connection": "модель распознавания не скачалась, проверьте подключение",
   "the recording audio could not be read": "не удалось прочитать звук записи",
   "recognition on this Mac needs Apple silicon": "распознавать на этом Mac можно только с процессором Apple",
-  "Updating yt-dlp to {version}…": "Обновляю yt-dlp до {version}…"
+  "Downloading yt-dlp {version}…": "Скачиваю yt-dlp {version}…"
 }

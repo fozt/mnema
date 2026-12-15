@@ -39,7 +39,8 @@ def clean_url(url: str) -> str:
     return _SHELL_ESCAPE.sub(r"\1", url)
 
 
-DENO_HINT = "YouTube needs deno: install the mnema command again with uv tool install --force"
+DENO_HINT = "YouTube needs deno, and it did not download. Check the connection and try again"
+NO_YTDLP = "Links need yt-dlp, and it did not download. Check the connection and try again"
 BOT_HINT = "YouTube asks to sign in: add --cookies FILE or --cookies-from-browser chrome"
 LOGIN_HINT = (
     "The content seems to need a login: add --cookies FILE or --cookies-from-browser chrome"
@@ -49,16 +50,25 @@ _JS_SIGNS = ("javascript runtime", "n challenge", "signature solving")
 
 
 def deno_path() -> str | None:
-    """deno for YouTube: from the Mnema environment (deno package), then PATH and ~/.deno/bin."""
+    """deno for YouTube: from the Mnema environment (deno package), then PATH, ~/.deno/bin and
+    the copy ytdlp.fetch_deno brought."""
+    from .ytdlp import cached_deno
+
     exe = "deno" + (sysconfig.get_config_var("EXE") or "")
     for candidate in (
         os.path.join(sysconfig.get_path("scripts"), exe),
         shutil.which(exe),
         os.path.join(Path.home(), ".deno", "bin", exe),
+        cached_deno(),
     ):
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
+            return str(candidate)
     return None
+
+
+def _is_youtube(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == h or host.endswith(f".{h}") for h in ("youtube.com", "youtu.be"))
 
 
 class _YtdlpLog:
@@ -169,9 +179,7 @@ def fetch(
     try:
         import yt_dlp
     except ImportError as e:
-        from .base import reinstall_command
-
-        raise MediaError(_("Links need yt-dlp. {hint}", hint=reinstall_command())) from e
+        raise MediaError(_(NO_YTDLP)) from e
 
     def hook(d: dict) -> None:
         if d.get("status") == "downloading":
@@ -188,6 +196,8 @@ def fetch(
 
     log = _YtdlpLog()
     deno = deno_path()
+    if deno is None and _is_youtube(url) and ytdlp.fetch_deno(on):
+        deno = deno_path()
     opts = {
         "format": "bv*+ba/b" if want_video else "ba/b",
         "outtmpl": str(dest_dir / "%(title).150B [%(id)s].%(ext)s"),

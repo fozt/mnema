@@ -98,6 +98,20 @@ def _pypi(version: str = NEW, *, yt_digest: str | None = None, requests: list | 
     return httpx.MockTransport(handler)
 
 
+def _no_yt_dlp(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An install without the cli extra: Mnema as a library of another project."""
+
+    class Nothing:
+        def find_spec(self, name, path=None, target=None):
+            cache = str(ytdlp.folder())
+            if name == "yt_dlp" and not any(p.startswith(cache) for p in sys.path):
+                raise ModuleNotFoundError(name)
+
+    monkeypatch.setattr(ytdlp, "_installed", lambda: None)
+    monkeypatch.setattr(sys, "meta_path", [Nothing(), *sys.meta_path])
+    ytdlp._forget()
+
+
 def _used_version() -> str:
     return importlib.import_module("yt_dlp.version").__version__
 
@@ -172,3 +186,46 @@ def test_pypi_is_asked_once_per_run(monkeypatch: pytest.MonkeyPatch) -> None:
     ytdlp.ensure()  # the cookies of the browser
     ytdlp.ensure()  # the download itself
     assert requests == ["https://pypi.org/pypi/yt-dlp/json"]
+
+
+def test_an_install_without_yt_dlp_gets_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_yt_dlp(monkeypatch)
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("yt_dlp")
+    monkeypatch.setattr(ytdlp, "TRANSPORT", _pypi())
+    ytdlp.ensure()
+    assert _used_version() == NEW
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "wheel"),
+    [
+        ("Darwin", "arm64", "macosx_11_0_arm64"),
+        ("Linux", "x86_64", "manylinux_2_27_x86_64"),
+        ("Linux", "riscv64", None),  # no deno for it: YouTube says what it lacks
+    ],
+)
+def test_deno_of_this_system_comes_from_pypi(
+    monkeypatch: pytest.MonkeyPatch, system: str, machine: str, wheel: str | None
+) -> None:
+    tags = ("macosx_10_12_x86_64", "macosx_11_0_arm64", "manylinux_2_27_x86_64")
+    wheels = {
+        f"deno-3.0.0-py3-none-{t}.whl": _wheel({"deno-3.0.0.data/scripts/deno": t}) for t in tags
+    }
+    release = {"info": {"version": "3.0.0"}, "urls": [_file(n, d) for n, d in wheels.items()]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://pypi.org/pypi/deno/json":
+            return httpx.Response(200, json=release)
+        return httpx.Response(200, content=wheels[request.url.path.strip("/")])
+
+    monkeypatch.setattr(ytdlp, "TRANSPORT", httpx.MockTransport(handler))
+    monkeypatch.setattr(ytdlp.platform, "system", lambda: system)
+    monkeypatch.setattr(ytdlp.platform, "machine", lambda: machine)
+    found = ytdlp.fetch_deno()
+    assert found == ytdlp.cached_deno()
+    if wheel is None:
+        assert found is None
+    else:
+        assert found is not None and found.read_text() == wheel
+        assert found.stat().st_mode & 0o111
