@@ -17,7 +17,7 @@ struct FormSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Form {
-                ForEach(ask.fields) { FormFieldRow(field: $0, form: form) }
+                ForEach(form.shownFields) { FormFieldRow(field: $0, form: form) }
             }
             .formStyle(.columns)
             .disabled(busy)

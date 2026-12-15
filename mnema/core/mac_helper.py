@@ -1,4 +1,4 @@
-"""The Mac's Recognizer: mnema-asr (Parakeet Ultra on CoreML through FluidAudio) of Mnema.app.
+"""The Mac's Recognizer: mnema-asr (Parakeet, GigaAM and Cohere on CoreML) of Mnema.app.
 
 The helper is its own process, started from this one (no Python child): one JSON request per
 line on stdin, replies on stdout, the envelope of core/worker.py; the contract is
@@ -25,7 +25,6 @@ logger = logging.getLogger(__name__)
 
 ENV = "MNEMA_ASR"  # the helper's path; Mnema.app sets it for its engine
 PROTOCOL = 1
-RECOGNIZER = "parakeet"
 VAD = "vad"  # speech search for the cloud without a server, a part of every recognizer
 _EBADARCH = 86  # exec of an arm64 program on an Intel Mac
 
@@ -183,6 +182,8 @@ def _call(
                 case "result":
                     return event.get("value")
                 case "error":
+                    if event.get("code") == "protocol":  # an engine or a request it has not yet
+                        raise MediaError(_(UPDATE_APP))
                     raise HelperError(str(event.get("code")))
                 case _:
                     raise MediaError(_(UNKNOWN_REPLY))
@@ -197,6 +198,25 @@ def download(model: str, *, on: Progress = noop) -> None:
     """Download a model with its parts (the speech model comes with a recognizer); a model
     already there costs a check only. A second process waits for the first one's download."""
     _call("download", {"id": model}, on)
+
+
+def needed(choice: str) -> list[str]:
+    """Models an engine choice works with. Automatic: Parakeet, which names the language, and
+    the engine of the interface language; another one comes with its first recording."""
+    from .. import i18n
+    from .backends import AUTO, best_engine
+
+    if choice != AUTO:
+        return [choice]
+    best = best_engine(i18n.current())
+    return list(dict.fromkeys(["parakeet", *([best.id] if best else [])]))
+
+
+def download_all(wanted: list[Model], *, on: Progress = noop) -> None:
+    """Several models one after another, one share of all the bytes."""
+    parts = base.phased(on, *(float(m.size or 1) for m in wanted))
+    for model, part in zip(wanted, parts, strict=True):
+        download(model.id, on=part)
 
 
 def _downloaded(model: str, operation: str, payload: dict[str, Any], on: Progress) -> Any:
@@ -214,9 +234,15 @@ def _downloaded(model: str, operation: str, payload: dict[str, Any], on: Progres
 class MacHelper:
     """The Recognizer of the Mac: mnema-asr of the installed app."""
 
-    id: str = RECOGNIZER
-    model: str = parakeet.MODEL
-    langs: frozenset[str] = parakeet.LANGS
+    def __init__(self, engine: str = "parakeet") -> None:
+        from .backends import engine as registered
+
+        found = registered(engine)
+        if found is None or found.langs is None:
+            raise ValueError(f"not an engine of this Mac: {engine}")
+        self.id = engine
+        self.model = found.model
+        self.langs = found.langs
 
     def available(self) -> bool:
         """The helper is there and can run here; the model may still have to be downloaded."""
@@ -225,9 +251,14 @@ class MacHelper:
     def words(self, wav: Path, *, on: Progress = noop) -> list[Word]:
         return self.tracks([wav], on=on)[0]
 
-    def tracks(self, wavs: list[Path], *, on: Progress = noop) -> list[list[Word]]:
-        """The words of each track: one request, so the model loads once for all of them."""
-        payload = {"id": self.id, "wavs": [str(w) for w in wavs]}
+    def tracks(
+        self, wavs: list[Path], *, lang: str | None = None, on: Progress = noop
+    ) -> list[list[Word]]:
+        """The words of each track: one request, so the model loads once for all of them. Only
+        Cohere is told the language: the others recognize without a hint."""
+        payload: dict[str, Any] = {"id": self.id, "wavs": [str(w) for w in wavs]}
+        if lang is not None and self.id == "cohere":
+            payload["lang"] = lang
         value = _downloaded(self.id, "transcribe", payload, on)
         tracks = _parsed(TypeAdapter(_Tracks), value, "transcribe").tracks
         if len(tracks) != len(wavs):

@@ -62,7 +62,8 @@
             "enabled": true
           }
         ],
-        "value": ""
+        "value": "",
+        "shown_by": ""
       }
     ],
     "rev": 0,

@@ -58,7 +58,7 @@ class Network:
         if host == "api.openai.com":
             if auth != f"Bearer {OPENAI}":
                 return httpx.Response(401, json={"error": {"message": "Incorrect API key"}})
-            return httpx.Response(200, json={"data": [{"id": "gpt-4o-transcribe"}]})
+            return httpx.Response(200, json={"data": [{"id": "gpt-transcribe"}]})
         if host in ("api-free.deepl.com", "api.deepl.com"):
             if self.deepl_down:
                 return httpx.Response(503)

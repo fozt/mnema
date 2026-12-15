@@ -58,6 +58,8 @@
   "The recognition model did not download correctly. Try again": "Модель распознавания скачалась с ошибкой. Попробуйте ещё раз",
   "No {name} in {folder}": "В папке {folder} нет {name}",
   "This language is recognized only in the cloud": "Этот язык распознаёт только облако",
+  "{engine} does not recognize this language. Choose another engine": "{engine} не распознаёт этот язык. Выберите другой движок",
+  "Detecting the language…": "Определяю язык…",
   "Could not download the recognition model. Check the connection and try again": "Не удалось скачать модель распознавания. Проверьте подключение и попробуйте ещё раз",
   "Not enough disk space for the recognition model": "Не хватает места на диске для модели распознавания",
   "Install Mnema or connect a server": "Установите Mnema или подключите сервер",

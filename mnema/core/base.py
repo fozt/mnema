@@ -27,6 +27,12 @@ STANDALONE = sys.platform == "darwin"
 # The Mac app and mnema-asr are arm64 only. Read at call time (tests pin it, as STANDALONE).
 APPLE_SILICON = platform.machine() == "arm64"
 
+
+def macos_version() -> int:
+    """The major macOS version; on another system, which has none, the newest."""
+    return int(platform.mac_ver()[0].partition(".")[0] or 99)
+
+
 # True while a recording is processed inside the Mac app (live/recording_client.LocalNode):
 # remarks and refusals name the place of processing by this, not by the platform.
 _HERE: ContextVar[bool] = ContextVar("mnema_processed_here", default=False)

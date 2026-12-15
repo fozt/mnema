@@ -25,7 +25,7 @@ def _serve(monkeypatch, handler) -> None:
 _SERVER_ASR = [
     {"id": "auto", "title": "Автоматически"},
     {"id": "parakeet", "title": "Parakeet"},
-    {"id": "openai/gpt-4o-transcribe", "title": "OpenAI · gpt-4o-transcribe"},
+    {"id": "openai/gpt-transcribe", "title": "OpenAI"},
 ]
 
 
@@ -39,7 +39,7 @@ def test_asr_options_come_from_the_server_or_this_mac(tmp_path, monkeypatch, sta
     monkeypatch.setenv("MNEMA_TOKEN", "remote-token")
     install(monkeypatch, tmp_path / "Mnema.app")  # this Mac has its engine
     prefs = tmp_path / "bar.json"
-    prefs.write_text(json.dumps({"asr": "openai/gpt-4o-transcribe"}), encoding="utf-8")
+    prefs.write_text(json.dumps({"asr": "openai/gpt-transcribe"}), encoding="utf-8")
     seen = []
 
     def handler(request):
@@ -61,13 +61,15 @@ def test_asr_options_come_from_the_server_or_this_mac(tmp_path, monkeypatch, sta
     else:
         assert seen and all(r.url.host == "remote-node" for r in seen)
         assert all(r.headers["authorization"] == "Bearer remote-token" for r in seen)
-    assert options == [("auto", "Автоматически"), ("parakeet", "Parakeet")]
+    mine = [("gigaam", "GigaAM"), ("cohere", "Cohere")] if standalone else []
+    assert options == [("auto", "Автоматически"), ("parakeet", "Parakeet"), *mine]
 
 
+@pytest.mark.parametrize("saved", ["gigaam", "openai/gpt-4o-mini-transcribe"])
 @pytest.mark.parametrize("server", ["http://remote-node:8765", ""])
-def test_cloud_offers_the_cloud_models(tmp_path, monkeypatch, server):
-    """In the cloud: with a server its cloud models (Linux and Mac), without one this Mac's cloud
-    engine offline; an engine saved before becomes the first cloud model."""
+def test_cloud_offers_openai(tmp_path, monkeypatch, server, saved):
+    """In the cloud: with a server its cloud model (Linux and Mac), without one this Mac's cloud
+    engine offline; an engine or a cloud model saved before becomes the current one."""
     monkeypatch.setattr(base, "STANDALONE", True)
     monkeypatch.setenv("MNEMA_RUNNER", server)
     seen = []
@@ -80,21 +82,15 @@ def test_cloud_offers_the_cloud_models(tmp_path, monkeypatch, server):
 
     _serve(monkeypatch, handler)
     prefs = tmp_path / "bar.json"
-    prefs.write_text(json.dumps({"recognition": "cloud", "asr": "gigaam"}), encoding="utf-8")
+    prefs.write_text(json.dumps({"recognition": "cloud", "asr": saved}), encoding="utf-8")
     rt = BarRuntime(prefs_file=prefs)
     thread = rt._load_asr_choices()
     assert thread is not None
     thread.join(60)
     options = asr_options(rt.menu_env(), rt.prefs.asr)
-    assert rt.prefs.asr == "openai/gpt-4o-transcribe"
-    if server:
-        assert options == [("openai/gpt-4o-transcribe", "OpenAI · gpt-4o-transcribe")]
-    else:
-        assert "/api/node/asr" not in seen
-        assert options == [
-            ("openai/gpt-4o-transcribe", "OpenAI · gpt-4o-transcribe"),
-            ("openai/gpt-4o-mini-transcribe", "OpenAI · gpt-4o-mini-transcribe"),
-        ]
+    assert rt.prefs.asr == "openai/gpt-transcribe"
+    assert options == [("openai/gpt-transcribe", "OpenAI")]
+    assert ("/api/node/asr" in seen) == bool(server)
 
 
 def test_linux_without_server_has_no_list(tmp_path, monkeypatch):
@@ -109,7 +105,7 @@ def test_linux_without_server_has_no_list(tmp_path, monkeypatch):
 def test_unavailable_server_keeps_asr_choice_without_provider_fallback(tmp_path, monkeypatch):
     monkeypatch.setenv("MNEMA_RUNNER", "http://unavailable-node")
     prefs = tmp_path / "bar.json"
-    save_prefs(BarPrefs(recognition="cloud", asr="openai/gpt-4o-mini-transcribe"), prefs)
+    save_prefs(BarPrefs(recognition="cloud", asr="openai/gpt-transcribe"), prefs)
     seen = []
 
     def handler(request):
@@ -123,8 +119,8 @@ def test_unavailable_server_keeps_asr_choice_without_provider_fallback(tmp_path,
         thread.join(60)
         assert not thread.is_alive()
     assert seen and set(seen) == {"unavailable-node"}
-    assert rt.prefs.asr == "openai/gpt-4o-mini-transcribe"
-    assert "openai/gpt-4o-mini-transcribe" in dict(asr_options(rt.menu_env(), rt.prefs.asr))
+    assert rt.prefs.asr == "openai/gpt-transcribe"
+    assert asr_options(rt.menu_env(), rt.prefs.asr) == [("openai/gpt-transcribe", "OpenAI")]
 
 
 def test_late_asr_list_from_previous_server_cannot_replace_current_choices(tmp_path, monkeypatch):
@@ -158,13 +154,13 @@ def test_late_asr_list_from_previous_server_cannot_replace_current_choices(tmp_p
 
 @pytest.mark.parametrize("place", ["mac", "server"])
 def test_a_retired_engine_saved_in_bar_json_works_as_automatic(tmp_path, monkeypatch, place):
-    """GigaAM and Whisper are gone: a choice of theirs saved in bar.json works as Automatic on
+    """Whisper is gone: its choice saved in bar.json works as Automatic on
     this Mac and on the server, and is not offered."""
     monkeypatch.setattr(base, "STANDALONE", True)
     monkeypatch.setenv("MNEMA_RUNNER", "http://remote-node:8765")
     install(monkeypatch, tmp_path / "Mnema.app")
     prefs = tmp_path / "bar.json"
-    prefs.write_text(json.dumps({"asr": "gigaam", "recognition": place}), encoding="utf-8")
+    prefs.write_text(json.dumps({"asr": "whisper", "recognition": place}), encoding="utf-8")
     server = _SERVER_ASR[:2]
     _serve(
         monkeypatch,
@@ -179,7 +175,4 @@ def test_a_retired_engine_saved_in_bar_json_works_as_automatic(tmp_path, monkeyp
     assert thread is not None
     thread.join(60)
     assert rt.prefs.asr == "auto"
-    assert dict(asr_options(rt.menu_env(), rt.prefs.asr)) == {
-        "auto": "Автоматически",
-        "parakeet": "Parakeet",
-    }
+    assert "whisper" not in dict(asr_options(rt.menu_env(), rt.prefs.asr))

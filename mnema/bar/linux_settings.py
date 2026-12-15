@@ -181,7 +181,7 @@ class SettingsWindow:
         Gtk = self._gtk
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         row.set_name(field.key or field.title)
-        if field.kind == FieldKind.BUTTON:
+        if field.kind == FieldKind.BUTTON and not field.value:
             row.set_halign(Gtk.Align.END)
             row.pack_start(
                 self._button(field.title, field.key, field.enabled, field.role), False, False, 0
@@ -233,6 +233,8 @@ class SettingsWindow:
             control.connect("changed", changed)
         elif field.kind == FieldKind.STATUS:
             control = self._status(field)
+        elif field.kind == FieldKind.BUTTON:
+            control = self._button(field.value, field.key, field.enabled, field.role)
         elif field.kind == FieldKind.HOTKEY:
             control = Gtk.Entry(text=field.value, placeholder_text=field.placeholder)
             control.connect(

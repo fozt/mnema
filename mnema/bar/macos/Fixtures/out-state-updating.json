@@ -778,14 +778,28 @@
                     {
                       "key": "asr:auto",
                       "title": "Автоматически",
-                      "detail": "",
+                      "detail": "Выбирает движок по языку",
                       "checked": true,
                       "enabled": true
                     },
                     {
                       "key": "asr:parakeet",
                       "title": "Parakeet",
-                      "detail": "",
+                      "detail": "25 европейских языков",
+                      "checked": false,
+                      "enabled": true
+                    },
+                    {
+                      "key": "asr:gigaam",
+                      "title": "GigaAM",
+                      "detail": "Русский и английский",
+                      "checked": false,
+                      "enabled": true
+                    },
+                    {
+                      "key": "asr:cohere",
+                      "title": "Cohere",
+                      "detail": "Английский и ещё 13 языков",
                       "checked": false,
                       "enabled": true
                     }
@@ -877,11 +891,11 @@
                 },
                 {
                   "kind": "button",
-                  "title": "О себе и термины…",
+                  "title": "О себе и термины",
                   "key": "summary_template",
                   "checked": false,
                   "enabled": true,
-                  "value": "",
+                  "value": "Изменить…",
                   "detail": "",
                   "placeholder": "",
                   "error": "",

@@ -21,9 +21,9 @@ serve several people, each with their own devices, library and model.
 - **One-click call recording** from the macOS menu bar, the Linux top panel or an Android phone.
   Your microphone and the other side of the call are kept as two separate tracks. On a Mac it
   can also record the screen into one `video.mp4` with the sound.
-- **Local speech recognition** with Parakeet Ultra: 25 European languages, on the Neural Engine
-  of your Mac or on the CPU of your server. No audio leaves your machines unless you choose cloud
-  recognition (OpenAI), which is also the only place for the languages Parakeet doesn't know.
+- **Local speech recognition**: GigaAM for Russian, Cohere for English, Parakeet for the other
+  European languages, picked automatically. It runs on the Neural Engine of your Mac or on the CPU
+  of your server. No audio leaves your machines unless you choose cloud recognition (OpenAI).
 - **A title and a short summary** of every recording with text, from a cloud model of your
   choice: Gemini, DeepSeek, OpenAI, Claude, Qwen, OpenRouter or Groq. Free tiers are enough for
   daily use. You choose the model in the Mac app; on a server it is kept per person.
@@ -34,7 +34,7 @@ serve several people, each with their own devices, library and model.
   recordings library, model and keys.
 - **Command line** (a separate package) for files and links: transcribe a video or a YouTube
   link, live captions, translate, compress, merge tracks.
-- **OpenAI-compatible API** on your server, so other services can transcribe with your Parakeet.
+- **OpenAI-compatible API** on your server, so other services can transcribe with it.
 - **English and Russian interface**, following the system language.
 
 ## How it works
@@ -134,8 +134,8 @@ curl -fsSL https://github.com/fozt/mnema/releases/latest/download/install-server
 Options go after `bash -s --`, for example `curl -fsSL https://github.com/fozt/mnema/releases/latest/download/install-server.sh | bash -s -- --swap-size 4G`.
 
 The installer starts the `mnema` container from the published image. Speech is recognized by
-Parakeet Ultra on ONNX Runtime, on the CPU; the model (about 910 MB) is downloaded into
-`data/cache` on the first job. The installer prints an invite: a link like
+GigaAM-v4 and Parakeet Ultra on ONNX Runtime, on the CPU; the models (about 1.2 GB) are downloaded
+into `data/cache` on the first jobs. The installer prints an invite: a link like
 `http://host:port#invite=…` that connects one device of the owner and expires in 6 hours. The
 server has no model of its own: each person sets theirs in the Mac app (see
 [Choosing a model](#choosing-a-model)).
@@ -283,9 +283,10 @@ summaries were off) has *Summarize* in its menu.
 The longer the conversation, the more detailed the summary: topics go in order, each with its
 time and what exactly was said, decided and why. *My tasks and promises* lists what you took on,
 so the model does better when it knows who you are. Write that, and anything else you want from
-your summaries, in the settings: Recording → *About me and terms…*, for every recording or for a
-section on top of the common text. The text lives in a `.mnema-summary.md` file in `~/mnema` or in
-the section folder, where it can be edited too. For example:
+your summaries, in the settings: Recording → *About me and terms*. The list in the window picks
+all recordings or one section, whose text is added to the common one. The text lives in a
+`.mnema-summary.md` file in `~/mnema` or in the section folder, where it can be edited too; on Linux
+the settings open the common file. For example:
 
 ```
 I'm Anna, a team lead. In work calls, note who took which task and by when.
@@ -303,18 +304,27 @@ The file is hidden, like every name starting with a dot; the phone does not send
 
 | Place | Who recognizes | Engines |
 |---|---|---|
-| On this Mac (Mac only) | The Mac itself, on the Neural Engine | Automatic, Parakeet |
-| On the server | Your server, on its CPU | Automatic, Parakeet |
-| In the cloud | OpenAI | `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` |
+| On this Mac (Mac only) | The Mac itself, on the Neural Engine | Automatic, Parakeet, GigaAM, Cohere |
+| On the server | Your server, on its CPU | Automatic, Parakeet, GigaAM |
+| In the cloud | OpenAI | OpenAI (`gpt-transcribe`) |
 
-Parakeet Ultra recognizes 25 languages: Bulgarian, Croatian, Czech, Danish, Dutch, English,
-Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese,
-Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian, and
-names the language itself. Other languages need *In the cloud*: *Automatic* does not detect
-them, and such speech comes back as a wrong transcript in one of those 25 languages. Audio never
-goes to the cloud by itself, so choose *In the cloud* for that recording (*⋯ → Process
-recording…*). Only the `mnema` command with an explicit `--lang` outside the list gets the note
-"This language is recognized only in the cloud" instead of a transcript.
+*Automatic* takes the engine by the language. When no language is chosen in the settings, Parakeet
+listens to about a minute of speech from each track and names it.
+
+| Engine | Languages | When *Automatic* takes it |
+|---|---|---|
+| GigaAM-v4 | Russian and English | Russian |
+| Cohere Transcribe 2.0 nano, Mac only | Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese | English; languages Parakeet lacks, when you chose them |
+| Parakeet Ultra | Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Ukrainian | the other languages, English on a server, and speech that does not tell its language |
+
+GigaAM needs macOS 15 on a Mac; on macOS 14 Parakeet recognizes Russian. GigaAM often writes
+English abbreviations inside Russian speech in Cyrillic: list yours in *About me and terms*, and
+the summary spells them right. The models are downloaded on first use: on a Mac, Parakeet is
+633 MB, GigaAM 484 MB and Cohere 586 MB.
+
+*Automatic* does not detect languages outside this list, and such speech comes back as a wrong
+transcript. Audio never goes to the cloud by itself, so choose *In the cloud* for that recording
+(*⋯ → Process recording…*).
 
 *On the server* is unavailable until a server is connected. Linux offers *On the server* and *In
 the cloud*. The title and the summary are written by your model in every case: a Mac connected to
@@ -368,7 +378,7 @@ The constraints file holds the versions of the dependencies the release was test
 command installs `mnema` into `~/.local/bin`; add that folder to `PATH` if your
 shell doesn't have it. Update with the same command and `--force` (`mnema update` prints it).
 On a Mac the command recognizes through the installed Mnema app, so install the app too, or
-connect a server; on Linux it recognizes on the CPU with Parakeet or on a server. The Linux app
+connect a server; on Linux it recognizes on the CPU or on a server. The Linux app
 installer adds the command itself.
 
 ```bash
@@ -438,12 +448,13 @@ print(result.text)
 (`segment`, `word`). Errors have the OpenAI format.
 
 - **Token on the backend only:** the request comes from your backend, not the browser: there the token would reach every visitor, and the browser would refuse such a request.
-- **Models:** only Parakeet. Cloud recognition is not available here, so a service cannot spend the
+- **Models:** only GigaAM and Parakeet, by language. Cloud recognition is not available here, so a service cannot spend the
   OpenAI key of the person whose token it holds.
-- **Fields without effect:** `prompt` and `temperature` are accepted and change nothing, Parakeet
-  has no such settings. The confidence fields of `verbose_json` segments are fixed placeholders.
+- **Fields without effect:** `prompt` and `temperature` are accepted and change nothing, the
+  engines have no such settings. The confidence fields of `verbose_json` segments are fixed placeholders.
   Streaming is refused.
-- **Languages:** the 25 languages of Parakeet; `language` with another one is refused.
+- **Languages:** the 25 languages of Parakeet; `language` with another one is refused. With
+  `language` the answer comes sooner: there is nothing to detect.
 - **Size:** a request up to 1 GiB, enough for hours of audio, while the disk of a shared server
   stays safe: the file lies on it twice while it is saved. Longer recordings belong in the apps,
   which upload in resumable parts.
@@ -493,10 +504,18 @@ print(result.text)
 
 ## Speech models
 
-Mnema recognizes speech with **Parakeet Ultra** and finds pauses with silero VAD. The Parakeet
-weights are not part of the app or the repository: they are downloaded on first use. The models
-have their own licenses.
+Mnema recognizes speech with **GigaAM-v4**, **Cohere Transcribe 2.0 nano** and **Parakeet Ultra**
+and finds pauses with silero VAD. The weights are not part of the app or the repository: they are
+downloaded on first use. The models have their own licenses.
 
+- [GigaAM-v4](https://huggingface.co/ai-sage/GigaAM-v4) by SaluteDevices (MIT). On the Mac, the
+  CoreML conversion
+  [smkrv/gigaam-v4-e2e-rnnt-coreml](https://huggingface.co/smkrv/gigaam-v4-e2e-rnnt-coreml); on the
+  server and Linux, the ONNX one
+  [istupakov/gigaam-v4-onnx](https://huggingface.co/istupakov/gigaam-v4-onnx), both MIT.
+- [Cohere Transcribe 2.0 nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) by
+  Cohere Labs (Apache-2.0), on the Mac in CoreML by FluidInference:
+  [cohere-transcribe-2.0-nano-coreml](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml).
 - [NVIDIA parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), the base
   model, by NVIDIA (CC-BY-4.0).
 - [parakeet-ultra](https://huggingface.co/moondream/parakeet-ultra), a fine-tune of it by
@@ -515,8 +534,8 @@ have their own licenses.
 
 CC-BY-4.0 is at
 [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). Mnema uses
-the conversions as their authors published them; the server's files are pinned to a revision and
-a checksum.
+the conversions as their authors published them; every file is pinned to a revision, and the files
+of the server and of GigaAM also to a checksum.
 
 ## Development
 

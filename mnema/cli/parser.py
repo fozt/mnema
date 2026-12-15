@@ -6,6 +6,7 @@ import argparse
 
 from .. import __version__
 from .. import core as mc
+from ..core.backends import is_cloud, retired
 from ..i18n import _
 from .commands import (
     cmd_compress,
@@ -66,6 +67,11 @@ def server_help(parser: argparse.ArgumentParser) -> str:
             ]
     width = max(len(row) for row, _text in rows)
     return "\n".join(f"  ./mnema.sh {row:<{width}}  {text}" for row, text in rows)
+
+
+def _backend(value: str) -> str:
+    """--backend: a cloud model of an earlier version, as in a saved script, is the current one."""
+    return retired(value) if is_cloud(value) else value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -132,6 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument(
         "--backend",
+        type=_backend,
         choices=mc.backend_choices(),
         default=mc.AUTO,
     )

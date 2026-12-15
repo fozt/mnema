@@ -18,7 +18,7 @@ _REAL_ENGINES = ("onnxruntime",)
 
 class Klingon(backends.Engine):
     id = name = "klingon"
-    title, extra, langs, names_lang = "Klingon ASR", "klingon", frozenset({"tlh"}), False
+    title, extra, langs = "Klingon ASR", "klingon", frozenset({"tlh"})
     model = "qapla-1"
 
     def available(self) -> bool:

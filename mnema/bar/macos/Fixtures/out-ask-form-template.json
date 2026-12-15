@@ -7,12 +7,46 @@
     "message": "",
     "fields": [
       {
+        "id": "section",
+        "label": "Для",
+        "kind": "choice",
+        "placeholder": "",
+        "choices": [
+          {
+            "key": "text",
+            "title": "Все записи",
+            "detail": "",
+            "checked": true,
+            "enabled": true
+          },
+          {
+            "key": "text:Работа",
+            "title": "Работа",
+            "detail": "",
+            "checked": false,
+            "enabled": true
+          }
+        ],
+        "value": "",
+        "shown_by": ""
+      },
+      {
         "id": "text",
         "label": "Текст",
         "kind": "text",
         "placeholder": "Меня зовут Аня, я тимлид.",
         "choices": [],
-        "value": "Меня зовут Гриша.\nТермины: Power BI, SQL."
+        "value": "Меня зовут Аня.\nТермины: Power BI, SQL.",
+        "shown_by": "section"
+      },
+      {
+        "id": "text:Работа",
+        "label": "Текст",
+        "kind": "text",
+        "placeholder": "Имена коллег и термины проекта",
+        "choices": [],
+        "value": "",
+        "shown_by": "section"
       }
     ],
     "rev": 0,

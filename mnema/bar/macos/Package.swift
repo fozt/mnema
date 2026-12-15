@@ -13,7 +13,7 @@ let package = Package(
         .executable(name: "mnema-asr", targets: ["MnemaASR"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.0")
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7")
     ],
     targets: [
         .executableTarget(

@@ -172,12 +172,12 @@ class TranscribeParams(BaseModel):
 
     @model_validator(mode="after")
     def _current(self) -> TranscribeParams:
-        from .core.backends import ONLY_CLOUD, ParakeetBackend, is_cloud, retired
+        from .core.backends import language_problem, retired
 
-        if retired(self.backend) != self.backend:  # an old CLI: its engine and model are gone
+        if retired(self.backend) != self.backend:  # an old CLI: its engine or model is gone
             self.backend, self.model = retired(self.backend), None
-        if not is_cloud(self.backend) and not ParakeetBackend.supports(self.lang):
-            raise ValueError(_(ONLY_CLOUD))
+        if problem := language_problem(self.backend, self.lang):
+            raise ValueError(str(problem))
         return self
 
 
@@ -295,7 +295,7 @@ class RecordingParams(_RecordingFinalization):
     def _asr(cls, value: str) -> str:
         from .core.backends import retired
 
-        return retired(value)  # a choice saved by an earlier version works as automatic
+        return retired(value)  # a choice saved by an earlier version
 
     part: Part | None = None
     # why the other side had no sound at all (the phone's report): blocked — a call was going on,

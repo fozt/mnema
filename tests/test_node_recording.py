@@ -308,7 +308,7 @@ def test_asr_failure_does_not_expose_node_paths(tmp_path, monkeypatch):
     _clean(tmp_path)
 
 
-@pytest.mark.parametrize("saved", ["gigaam", "whisper", "groq/whisper-large-v3-turbo"])
+@pytest.mark.parametrize("saved", ["whisper", "groq/whisper-large-v3-turbo"])
 def test_a_choice_of_an_earlier_version_is_processed_automatically(tmp_path, monkeypatch, saved):
     """The phone and old clients keep sending a retired engine or model: the server recognizes
     automatically and says so in the history."""

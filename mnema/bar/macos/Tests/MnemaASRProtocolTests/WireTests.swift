@@ -40,6 +40,11 @@ func expected(_ name: String) -> NSDictionary {
     #expect(
         try ASRWire.decode(line: line(requests["transcribe"]!))
             == .transcribe(id: "parakeet", wavs: ["/tmp/rec/mic.wav", "/tmp/rec/system.wav"]))
+    #expect(
+        try ASRWire.decode(line: line(requests["transcribe_lang"]!))
+            == .transcribe(id: "cohere", wavs: ["/tmp/rec/mic.wav"], lang: "en"))
+    let unknown = #"{"operation": "transcribe", "payload": {"id": "cohere", "wavs": ["a.wav"], "lang": null}}"#
+    #expect(try ASRWire.decode(line: Data(unknown.utf8)) == .transcribe(id: "cohere", wavs: ["a.wav"]))
     #expect(try ASRWire.decode(line: line(requests["speech"]!)) == .speech(wav: "/tmp/rec/system.wav"))
 }
 

@@ -145,9 +145,9 @@ def test_every_server_answer_works_in_the_server_mode_with_the_user_keys(
     assert [a.status_code for a in answers] == [200] * len(answers), [a.text for a in answers]
     caps, settings, asr, owner_asr, model, phrase, library = (a.json() for a in answers)
     assert caps["llm"] is True and settings["model"] == "deepseek/deepseek-chat"
-    cloud = {"openai/gpt-4o-transcribe", "openai/gpt-4o-mini-transcribe"}
-    assert cloud <= {choice["id"] for choice in asr["choices"]}
-    assert not cloud & {choice["id"] for choice in owner_asr["choices"]}
+    cloud = "openai/gpt-transcribe"
+    assert cloud in {choice["id"] for choice in asr["choices"]}
+    assert cloud not in {choice["id"] for choice in owner_asr["choices"]}
     assert model == {
         "model": "deepseek/deepseek-chat",
         "key": "…z9Y8",

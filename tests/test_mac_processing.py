@@ -289,7 +289,7 @@ def test_folder_in_processing_is_not_processed_again(monkeypatch, tmp_path, sour
     assert [run["status"] for run in runs] == ["ok"]
 
 
-@pytest.mark.parametrize("asr", ["parakeet", "auto", "openai/gpt-4o-transcribe"])
+@pytest.mark.parametrize("asr", ["parakeet", "auto", "openai/gpt-transcribe"])
 def test_mac_without_mnema_asr_refuses_before_work(monkeypatch, tmp_path, sources, engines, asr):
     """No mnema-asr of Mnema.app and no server: refused before work with what to do, the
     recording as it was; the cloud needs the helper's speech search too."""
@@ -312,7 +312,7 @@ def test_mac_cloud_recognition_without_a_key_is_refused_before_work(monkeypatch,
     monkeypatch.delenv("MNEMA_ASR_API_KEY", raising=False)
     _asr(monkeypatch)
     folder = _recording(tmp_path / "notes")
-    config = LiveConfig(asr="openai/gpt-4o-transcribe", mix_audio=False)
+    config = LiveConfig(asr="openai/gpt-transcribe", mix_audio=False)
     with pytest.raises(MediaError) as refused:
         recording_client.recover_on_node(folder, config, None)
     assert str(refused.value) == (
@@ -334,7 +334,7 @@ def test_cloud_choice_saved_for_mac_records_with_own_engines(
     _asr(monkeypatch)
     _model(monkeypatch)
     prefs = tmp_path / "bar.json"
-    prefs.write_text(json.dumps({"asr": "openai/gpt-4o-transcribe"}), encoding="utf-8")
+    prefs.write_text(json.dumps({"asr": "openai/gpt-transcribe"}), encoding="utf-8")
     folder = _recording(tmp_path / "notes")
     rt = BarRuntime(prefs_file=prefs)
     rt.recover(folder)
@@ -351,14 +351,14 @@ def test_cloud_choice_saved_for_mac_records_with_own_engines(
 @pytest.mark.parametrize(
     ("saved", "asked"),
     [
-        ({"asr": "gigaam", "recognition": "server"}, None),  # "On the server", no server now
-        ({}, "gigaam"),  # "Retry" here of a recording asked from the server's list
+        ({"asr": "whisper", "recognition": "server"}, None),  # "On the server", no server now
+        ({}, "whisper"),  # "Retry" here of a recording asked from the server's list
     ],
 )
-def test_gigaam_chosen_elsewhere_records_here_automatically(
+def test_a_retired_engine_chosen_elsewhere_records_here_automatically(
     monkeypatch, tmp_path, sources, engines, saved, asked
 ) -> None:
-    """GigaAM is gone: processing here with it chosen runs Automatic, as a cloud choice does,
+    """Whisper is gone: processing here with it chosen runs Automatic, as a cloud choice does,
     instead of being refused."""
     from mnema.bar.runtime import BarRuntime
 
@@ -682,7 +682,7 @@ def test_mac_recognizes_through_mnema_asr_and_fetches_the_model_first(
     assert "Скачиваю модель распознавания, только в первый раз…" in steps
     assert helper.config()["installed"]["parakeet"]
     run = meta.last(result.base)
-    assert run is not None and {t.engine for t in run.tracks.values()} == {"parakeet"}
+    assert run is not None and {t.engine for t in run.tracks.values()} == {"gigaam"}
 
 
 def _mac_helper(monkeypatch, tmp_path, **config):
@@ -715,8 +715,9 @@ _TWO_TRACKS = {
 
 
 def test_mac_recognizes_both_tracks_with_one_model_load(monkeypatch, tmp_path, sources) -> None:
-    """Both tracks of a recording go to mnema-asr in one request; each gets its own words,
-    language, engine and progress line."""
+    """Both tracks of a recording go to mnema-asr in one request of each engine: Parakeet names
+    the language, GigaAM recognizes Russian. Each track gets its own words, language, engine
+    and progress line."""
     helper = _mac_helper(monkeypatch, tmp_path, result={"transcribe": _TWO_TRACKS})
     _model(monkeypatch)
     steps: list[str] = []
@@ -727,14 +728,16 @@ def test_mac_recognizes_both_tracks_with_one_model_load(monkeypatch, tmp_path, s
         None,
         on=lambda fraction, message: steps.append(message),
     )
-    [call] = helper.calls()
-    assert call["request"]["operation"] == "transcribe"
-    assert len(call["request"]["payload"]["wavs"]) == 2
+    asked = [c["request"] for c in helper.calls()]
+    assert [(r["operation"], r["payload"]["id"], len(r["payload"]["wavs"])) for r in asked] == [
+        ("transcribe", "parakeet", 2),
+        ("transcribe", "gigaam", 2),
+    ]
     transcript = (result.base / "transcript.txt").read_text(encoding="utf-8")
     assert "Привет," in transcript and "Здравствуйте." in transcript
     run = meta.last(result.base)
     assert run is not None and set(run.tracks) == {"mic", "system"}
-    assert {(t.engine, t.lang) for t in run.tracks.values()} == {("parakeet", "ru")}
+    assert {(t.engine, t.lang) for t in run.tracks.values()} == {("gigaam", "ru")}
     assert {"Распознаю микрофон…", "Распознаю системный звук…"} <= set(steps)
 
 
@@ -754,7 +757,7 @@ def test_the_card_counts_recognition_from_zero_after_the_first_model_download(
         None,
         on=lambda fraction, message: seen.append((fraction, message)),
     )
-    assert helper.operations() == ["transcribe", "download", "transcribe"]
+    assert helper.operations() == ["transcribe", "download", "transcribe"] * 2
     downloads = [f for f, m in seen if m.startswith("Скачиваю модель распознавания")]
     assert downloads and set(downloads) == {None}
 

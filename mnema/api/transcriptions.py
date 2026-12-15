@@ -152,7 +152,7 @@ class _Ask(BaseModel):
 
 def _asked(form: FormData) -> _Ask:
     """The form by the contract. prompt and temperature are accepted and do not change
-    Parakeet."""
+    the result."""
     model = form.get("model")
     if not isinstance(model, str) or not model:
         raise _Failure(400, _(NO_MODEL_FIELD), code="missing_required_parameter", param="model")
@@ -323,7 +323,7 @@ def register_transcription_routes(
             left.cancel()
 
     async def queued(request: Request, path: Path, ask: _Ask) -> str:
-        params: dict = {"backend": "parakeet"}
+        params: dict = {"backend": "auto"}
         if ask.lang is not None:
             params["lang"] = ask.lang
         job = JobRequest(op="transcribe", path=str(path), params=params)

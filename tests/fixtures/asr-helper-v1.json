@@ -1,11 +1,12 @@
 {
   "version": 1,
-  "about": "mnema-asr protocol: a request per line on stdin, replies per line on stdout. Requests are what Python sends; replies are what the helper answers. bad_requests all get the protocol error code. Texts for people are Python's, by code and stage.",
+  "about": "mnema-asr protocol: a request per line on stdin, replies per line on stdout. Requests are what Python sends; replies are what the helper answers. bad_requests all get the protocol error code. Texts for people are Python's, by code and stage. replies.models is the list on macOS 15 and later; on macOS 14 gigaam is not in it and its requests get protocol, as an unknown id does.",
   "requests": {
     "models": {"operation": "models", "payload": {}},
     "download": {"operation": "download", "payload": {"id": "parakeet"}},
     "download_vad": {"operation": "download", "payload": {"id": "vad"}},
     "transcribe": {"operation": "transcribe", "payload": {"id": "parakeet", "wavs": ["/tmp/rec/mic.wav", "/tmp/rec/system.wav"]}},
+    "transcribe_lang": {"operation": "transcribe", "payload": {"id": "cohere", "wavs": ["/tmp/rec/mic.wav"], "lang": "en"}},
     "speech": {"operation": "speech", "payload": {"wav": "/tmp/rec/system.wav"}}
   },
   "bad_requests": [
@@ -16,6 +17,7 @@
     "{\"operation\": \"download\", \"payload\": {}}",
     "{\"operation\": \"transcribe\", \"payload\": {\"id\": \"parakeet\", \"wavs\": []}}",
     "{\"operation\": \"transcribe\", \"payload\": {\"id\": \"parakeet\", \"wav\": \"/tmp/rec/mic.wav\"}}",
+    "{\"operation\": \"transcribe\", \"payload\": {\"id\": \"cohere\", \"wavs\": [\"/tmp/rec/mic.wav\"], \"lang\": 3}}",
     "{\"operation\": \"speech\", \"payload\": {\"wav\": 3}}"
   ],
   "replies": {
@@ -30,6 +32,14 @@
           "title": "Parakeet Ultra",
           "langs": ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"],
           "size": 633377927,
+          "installed": false
+        },
+        {"id": "gigaam", "title": "GigaAM", "langs": ["ru", "en"], "size": 484204920, "installed": false},
+        {
+          "id": "cohere",
+          "title": "Cohere",
+          "langs": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
+          "size": 586325428,
           "installed": false
         }
       ]

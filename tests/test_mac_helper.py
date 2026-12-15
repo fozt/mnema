@@ -105,6 +105,20 @@ def test_words_of_a_track_come_with_their_times_and_progress(helper, tmp_path) -
     assert [r.text for r in asr_engine.replies(words)] == ["Привет, как"]
 
 
+def test_only_cohere_is_told_the_language(helper, tmp_path) -> None:
+    wav = _wav(tmp_path / "mic.wav")
+    for engine in ("gigaam", "cohere"):
+        mac_helper.MacHelper(engine).tracks([wav], lang="en")
+    asked = [c["request"]["payload"] for c in helper.calls()]
+    assert [(p["id"], p.get("lang")) for p in asked] == [("gigaam", None), ("cohere", "en")]
+
+
+def test_an_older_app_without_the_engine_asks_to_update_it(helper, tmp_path) -> None:
+    helper.configure(fail={"transcribe": "protocol"})
+    with pytest.raises(MediaError, match="^Обновите Mnema, чтобы"):
+        mac_helper.MacHelper("gigaam").words(_wav(tmp_path / "mic.wav"))
+
+
 def test_both_tracks_go_in_one_request(helper, tmp_path) -> None:
     wavs = [_wav(tmp_path / "mic.wav"), _wav(tmp_path / "system.wav")]
     tracks = mac_helper.MacHelper().tracks(wavs)
@@ -135,8 +149,9 @@ def test_a_missing_model_is_downloaded_with_progress_and_the_track_recognized(
 
 def test_models_tell_what_is_downloaded(helper) -> None:
     helper.configure(installed={"parakeet": False})
-    [model] = mac_helper.models()
+    model, *others = mac_helper.models()
     assert (model.id, model.title, model.installed) == ("parakeet", "Parakeet Ultra", False)
+    assert [m.id for m in others] == ["gigaam", "cohere"]
     assert model.size == 633377927
     mac_helper.download("parakeet")
     assert mac_helper.models()[0].installed
@@ -312,9 +327,10 @@ def test_the_mac_transcribes_a_file_without_a_python_child(helper, tmp_path, mon
     monkeypatch.setattr(transcribe_mod, "probe", lambda path: info)
     monkeypatch.setattr(backends, "extract_audio", lambda s, d, **kw: Path(shutil.copyfile(s, d)))
     result = transcribe_mod.transcribe(src)
-    assert (result.text, result.language, result.engine) == ("Привет, как", "ru", "parakeet")
-    [call] = helper.calls()
-    assert call["ppid"] == os.getpid()
+    assert (result.text, result.language, result.engine) == ("Привет, как", "ru", "gigaam")
+    calls = helper.calls()
+    assert [c["request"]["payload"]["id"] for c in calls] == ["parakeet", "gigaam"]
+    assert {c["ppid"] for c in calls} == {os.getpid()}
 
 
 @pytest.mark.parametrize(

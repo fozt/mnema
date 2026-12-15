@@ -44,7 +44,7 @@ private struct SettingsTabView: View {
                     SettingsGroup {
                         ForEach(Array(layout.lines.enumerated()), id: \.element.id) { index, line in
                             if index > 0 { Divider() }
-                            if line.fields.first?.kind == .button {  // a button next to the row it belongs to
+                            if line.fields.first?.isPlainButton == true {  // a button next to the row it belongs to
                                 ButtonRow(fields: line.fields, store: store)
                             } else {
                                 SettingsRow(field: line.fields[0], store: store)
@@ -107,16 +107,21 @@ struct SectionLayout {
     var footer: [SettingsField] = []
 
     init(_ fields: [SettingsField]) {
-        let last = fields.lastIndex { $0.kind != .button }.map { $0 + 1 } ?? 0
+        let last = fields.lastIndex { !$0.isPlainButton }.map { $0 + 1 } ?? 0
         footer = Array(fields[last...])
         for field in fields[..<last] {
-            if field.kind == .button, lines.last?.fields.last?.kind == .button {
+            if field.isPlainButton, lines.last?.fields.last?.isPlainButton == true {
                 lines[lines.count - 1] = Line(fields: lines[lines.count - 1].fields + [field])
             } else {
                 lines.append(Line(fields: [field]))
             }
         }
     }
+}
+
+extension SettingsField {
+    /// A button without a row of its own; one with a value has its title on the left.
+    var isPlainButton: Bool { kind == .button && value.isEmpty }
 }
 
 /// Buttons in one right-aligned line.
@@ -149,6 +154,11 @@ private struct SettingsRow: View {
                 }
             case .choice:
                 Row(title: field.title) { ChoicePicker(field: field, store: store) }
+            case .button where !field.isPlainButton:
+                Row(title: field.title) {
+                    Button(field.value) { send(field.key) }
+                        .accessibilityLabel("\(field.title): \(field.value)")
+                }
             case .button:
                 Button(field.title, role: field.role == .destructive ? .destructive : nil) {
                     send(field.key)

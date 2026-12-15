@@ -107,6 +107,7 @@ fun ReprocessSheet(
     }
     LaunchedEffect(key) {
         asrChoices = loadAsrChoices(asr).ifEmpty { fallbackAsrChoices(asr) }
+        asr = currentAsr(asrChoices, asr)
         if (asrChoices.none { it.id == asr }) asr = asrChoices.firstOrNull { it.id == AUTO_ASR }?.id ?: asrChoices.first().id
     }
     var title by rememberSaveable(key) { mutableStateOf(start.title) }
@@ -114,7 +115,9 @@ fun ReprocessSheet(
     val choice = part.choice()
     val options = sources?.let { reprocessOptions(lang, asr, title, current, choice, it.toSet()) }
     // "unchanged" is relative to what the dialog opened with
-    val initial = (start.tracks ?: audible?.toSet())?.let { reprocessOptions(start.lang, start.asr, start.title, current, PartChoice.Whole, it) }
+    val initial = (start.tracks ?: audible?.toSet())?.let {
+        reprocessOptions(start.lang, currentAsr(asrChoices, start.asr), start.title, current, PartChoice.Whole, it)
+    }
 
     // no half-expanded state: the sheet opens fully
     val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))

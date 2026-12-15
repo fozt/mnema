@@ -663,6 +663,13 @@ private val AUTO_TITLE: String get() = tr("Automatic")
 fun withSelected(choices: List<AsrOption>, selected: String?): List<AsrOption> =
     if (selected != null && choices.none { it.id == selected }) choices + AsrOption(selected, selected) else choices
 
+private const val CLOUD_MODEL = "openai/gpt-transcribe"
+private val OLD_CLOUD = setOf("openai/gpt-4o-transcribe", "openai/gpt-4o-mini-transcribe")
+
+/** A saved cloud model of an earlier version is the current one where the node offers it; the node reads the old id the same way. */
+fun currentAsr(choices: List<AsrOption>, selected: String): String =
+    if (selected in OLD_CLOUD && choices.none { it.id == selected } && choices.any { it.id == CLOUD_MODEL }) CLOUD_MODEL else selected
+
 /** What the node can do; no node or no answer gives [fallbackAsrChoices]. */
 suspend fun loadAsrChoices(selected: String, load: suspend () -> List<AsrOption>): List<AsrOption> = try {
     withContext(Dispatchers.IO) { load() }.ifEmpty { fallbackAsrChoices(selected) }

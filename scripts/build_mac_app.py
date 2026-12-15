@@ -87,6 +87,17 @@ Parakeet Ultra on CoreML: https://huggingface.co/FluidInference/parakeet-ultra-c
   parakeet-tdt-0.6b-v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
   License: CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/
 
+GigaAM-v4 on CoreML: https://huggingface.co/smkrv/gigaam-v4-e2e-rnnt-coreml
+  CoreML export by Sergey Makarov (smkrv) of ai-sage/GigaAM-v4
+  (https://huggingface.co/ai-sage/GigaAM-v4) by SaluteDevices.
+  License: MIT
+
+Cohere Transcribe 2.0 nano on CoreML:
+  https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml
+  CoreML conversion by FluidInference of CohereLabs/cohere-transcribe-2.0-nano
+  (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) by Cohere Labs.
+  License: Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0
+
 silero VAD on CoreML: https://huggingface.co/FluidInference/silero-vad-coreml
   CoreML conversion by FluidInference of silero-vad (https://github.com/snakers4/silero-vad).
   License: MIT

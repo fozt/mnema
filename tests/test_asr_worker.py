@@ -200,15 +200,15 @@ def test_cloud_recognition_key_reaches_the_process_through_the_pipe(
     monkeypatch.setattr(CloudBackend, "available", lambda self: True)  # installed here
     monkeypatch.delenv("MNEMA_ASR_API_KEY", raising=False)
     with pytest.raises(MediaError) as refused:
-        transcribe(tmp_path / "mic.wav", backend="openai/gpt-4o-transcribe")
+        transcribe(tmp_path / "mic.wav", backend="openai/gpt-transcribe")
     assert str(refused.value).startswith("Нет ключа OpenAI для распознавания")
     assert subprocess_engine == []
     env = config.user_env_file()
     env.parent.mkdir(parents=True, exist_ok=True)
     env.write_text("MNEMA_ASR_API_KEY=sk-proj-fixture-key-for-worker\n")
-    result = transcribe(tmp_path / "mic.wav", backend="openai/gpt-4o-transcribe", lang="de")
+    result = transcribe(tmp_path / "mic.wav", backend="openai/gpt-transcribe", lang="de")
     request = json.loads(result.text)
-    assert request["backend"] == "openai/gpt-4o-transcribe" and request["lang"] == "de"
+    assert request["backend"] == "openai/gpt-transcribe" and request["lang"] == "de"
     assert request["key"] == "sk-proj-fixture-key-for-worker"
     assert len(subprocess_engine) == 1
     assert "sk-proj-fixture-key-for-worker" not in " ".join(subprocess_engine[0].process.args)
@@ -272,9 +272,9 @@ def test_real_worker_gives_the_key_from_the_pipe_to_the_cloud_engine(monkeypatch
         out.setsampwidth(2)
         out.setframerate(16000)
         out.writeframes(b"\x00\x10" * 16000)
-    result = transcribe(track, backend="openai/gpt-4o-transcribe", lang="ru")
+    result = transcribe(track, backend="openai/gpt-transcribe", lang="ru")
     assert result.text == "услышано с ключом sk-proj-the-users-own-key"
-    assert result.engine == "openai/gpt-4o-transcribe"
+    assert result.engine == "openai/gpt-transcribe"
 
 
 def test_real_worker_error_does_not_import_heavy_libraries_in_parent(tmp_path):

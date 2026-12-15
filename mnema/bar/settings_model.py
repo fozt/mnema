@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 
 from .. import __version__
 from ..i18n import _, current
@@ -132,6 +131,15 @@ def _model_rows(env: MenuEnv) -> list[SettingsField]:
         f(kind=FieldKind.STATUS, title=_("Model"), value=value, tone=tone),
         f(kind=FieldKind.BUTTON, title=_("Choose model…"), key="model_setup"),
     ]
+
+
+# What the engines recognize; a server's engine this version does not know has no line
+ENGINE_DETAILS = {
+    "auto": "Picks the engine by language",
+    "parakeet": "25 European languages",
+    "gigaam": "Russian and English",
+    "cohere": "English and 13 more languages",
+}
 
 
 def _local_model_rows(model: LocalModel) -> list[SettingsField]:
@@ -283,12 +291,11 @@ def settings_model(
     *,
     hotkey_error: str = "",
     idle: bool = True,
-    sections: Sequence[str] = (),
 ) -> SettingsModel:
     """All settings on the Recording, Server and General tabs. hotkey_error is the English
     source text of the shortcut field's error. Unless idle (nothing records or processes), the
     Recording tab (except the Model row) and the server buttons are unavailable, and handle
-    does not change them. sections — the library's sections, each with its own summary template."""
+    does not change them."""
     f, c = SettingsField, Choice
     summary_lang = prefs.summary_lang
     # the user's model on the server summarizes when one is connected; a server that has not
@@ -303,7 +310,12 @@ def settings_model(
         _choice(
             _("Engine"),
             [
-                c(key=f"asr:{value}", title=title, checked=value == prefs.asr)
+                c(
+                    key=f"asr:{value}",
+                    title=title,
+                    detail=_(ENGINE_DETAILS.get(value, "")),
+                    checked=value == prefs.asr,
+                )
                 for value, title in options
             ],
             value=dict(options).get(prefs.asr, prefs.asr),
@@ -337,15 +349,11 @@ def settings_model(
             ],
             enabled=prefs.summary and summary_ready,
         ),
-        f(kind=FieldKind.BUTTON, title=_("About me and terms…"), key=TEMPLATE_KEY),
-        *(
-            f(
-                kind=FieldKind.BUTTON,
-                title=_("About me and terms: {section}…", section=section),
-                key=f"{TEMPLATE_KEY}:{section}",
-            )
-            for section in sections
-            if "/" not in section
+        f(
+            kind=FieldKind.BUTTON,
+            title=_("About me and terms"),
+            value=_("Edit…"),
+            key=TEMPLATE_KEY,
         ),
     ]
     record = SettingsTab(
@@ -371,8 +379,7 @@ def settings_model(
             x
             for s in record.sections
             for x in s.fields
-            if x.kind != FieldKind.STATUS
-            and not (x.key or "").startswith(TEMPLATE_KEY)  # a file: any time
+            if x.kind != FieldKind.STATUS and x.key != TEMPLATE_KEY  # a file: any time
         ]
         buttons = [x for x in (*server, *translation) if x.kind == FieldKind.BUTTON]
         for field in [*locked, *buttons]:

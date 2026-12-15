@@ -220,8 +220,8 @@ def test_verbose_json_gives_both_granularities(node):
             "unsupported_value",
             "timestamp_granularities",
         ),
-        ({"model": "gpt-4o-transcribe"}, 404, "model_not_found", "model"),
-        ({"model": "openai/gpt-4o-transcribe"}, 404, "model_not_found", "model"),
+        ({"model": "gpt-transcribe"}, 404, "model_not_found", "model"),
+        ({"model": "openai/gpt-transcribe"}, 404, "model_not_found", "model"),
         ({"model": "auto"}, 404, "model_not_found", "model"),
         ({"language": "ja"}, 400, "unsupported_language", "language"),
     ],
@@ -250,12 +250,12 @@ def test_a_file_name_the_server_cannot_keep_is_refused(node):
 def test_whisper_1_is_parakeet_and_cloud_is_never_chosen(node):
     assert post(node, model="whisper-1").status_code == 200
     assert post(node, model="mnema").status_code == 200
-    assert [call["backend"] for call in node.calls] == ["parakeet", "parakeet"]
+    assert [call["backend"] for call in node.calls] == ["auto", "auto"]
 
 
 def test_language_reaches_the_engine_and_the_prompt_does_not(node):
     assert post(node, language="EN", prompt="Mnema, Parakeet").status_code == 200
-    assert node.calls == [{"backend": "parakeet", "lang": "en"}]
+    assert node.calls == [{"backend": "auto", "lang": "en"}]
 
 
 @pytest.mark.parametrize("token", [None, "wrong"])
@@ -397,7 +397,7 @@ def test_parakeet_keeps_the_word_times(monkeypatch):
         def words(self, wav, *, on=noop):
             return words
 
-    monkeypatch.setattr(asr_engine, "local_recognizer", Recognizer)
+    monkeypatch.setattr(asr_engine, "local_recognizer", lambda engine: Recognizer())
     monkeypatch.setattr(backends, "extract_audio", lambda src, dst, **options: dst)
     transcript = ParakeetBackend().run(Path("talk.wav"), lang="en")
     assert [(w.text, w.start, w.end) for w in transcript.words] == [
@@ -456,6 +456,6 @@ def test_the_openai_package_gets_its_own_errors(served):
         sdk(served, token="wrong").audio.transcriptions.create(model="mnema", file=file)
     assert denied.value.code == "invalid_api_key"
     with pytest.raises(openai.NotFoundError) as unknown:
-        sdk(served).audio.transcriptions.create(model="gpt-4o-transcribe", file=file)
+        sdk(served).audio.transcriptions.create(model="gpt-transcribe", file=file)
     assert unknown.value.code == "model_not_found"
     assert unknown.value.param == "model"

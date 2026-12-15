@@ -31,8 +31,17 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
 /// An empty models folder lists exactly what the Python side expects.
 @Test func emptyStoreListsTheContractModels() throws {
     let store = try temporaryStore()
-    let reply = try parsed(.models(store.list()))
+    let reply = try parsed(.models(store.list(macOS: 15)))
     #expect(reply == expected("models"))
+}
+
+/// GigaAM's files open from macOS 15 on: an older Mac does not offer them and does not know the id.
+@Test func olderMacOSHasNoGigaAM() throws {
+    let store = try temporaryStore()
+    #expect(store.list(macOS: 14).map(\.id) == ["parakeet", "cohere"])
+    #expect(Catalog.spec("gigaam", macOS: 14) == nil)
+    #expect(Catalog.spec("gigaam", macOS: 15) == Catalog.gigaam)
+    #expect(Catalog.spec("whisper") == nil)
 }
 
 @Test func completeDownloadIsInstalled() throws {
@@ -40,7 +49,7 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
     try place(Catalog.parakeet, in: store)
     try place(Catalog.vad, in: store)
     #expect(store.isInstalled(Catalog.parakeet))
-    #expect(store.list().map(\.installed) == [true])
+    #expect(store.list(macOS: 15).map(\.installed) == [true, false, false])
 }
 
 /// The recognizer brings the speech finder along: without it the download is not finished.
@@ -64,7 +73,7 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
     try FileManager.default.removeItem(at: encoder.appendingPathComponent("weights/weight.bin.partial"))
     try FileManager.default.removeItem(at: encoder.appendingPathComponent("coremldata.bin"))
     #expect(store.incomplete(Catalog.parakeet) == ["Encoder.mlmodelc"])
-    #expect(store.list().map(\.installed) == [false])
+    #expect(store.list(macOS: 15).map(\.installed) == [false, false, false])
 }
 
 /// Files from another commit are what FluidAudio would replace: not installed.
@@ -82,6 +91,7 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
     let models = "/Users/someone/Library/Application Support/Mnema/models"
     #expect(store.folder(Catalog.parakeet).path == "\(models)/parakeet-ultra")
     #expect(store.folder(Catalog.vad).path == "\(models)/vad/Models/silero-vad")
+    #expect(store.folder(Catalog.cohere).path == "\(models)/cohere-transcribe-2.0-nano/q8")
 }
 
 /// The free space check counts only what is still to download.

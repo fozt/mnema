@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .. import i18n
 from ..core import base
-from ..core.backends import CLOUD_MODELS, backend_choices, is_cloud
+from ..core.backends import CLOUD_MODELS, CloudBackend, backend_choices, is_cloud, retired
 from ..i18n import _, fmt_bar_panel
 from ..live.models import FINALIZE_STEPS, STEP_MESSAGES, TITLE_MESSAGE
 from ..live.naming import display_title, recording_start
@@ -72,29 +72,24 @@ class Recognition(StrEnum):
 
 def cloud_models() -> list[tuple[str, str]]:
     """The cloud engine's models with their titles, for a Mac without a server."""
-    from ..llm.providers import TITLES, provider_of
-
-    out = []
-    for model in CLOUD_MODELS:
-        found = provider_of(model)
-        out.append((model, f"{TITLES[found[0]]} · {found[1]}" if found else model))
-    return out
+    return [(model, CloudBackend.title) for model in CLOUD_MODELS]
 
 
 def asr_at(choice: str, place: str) -> str:
-    """The engine within a recognition place: the cloud takes only cloud models (the first one
-    otherwise), a machine never a cloud one; an engine this Mac cannot run (no recognition
-    helper of Mnema.app here) works as automatic here."""
+    """The engine within a recognition place: the cloud takes only cloud models (an earlier
+    version's is the current one, anything else the first), a machine never a cloud one; an
+    engine this Mac cannot run (no recognition helper of Mnema.app here) works as automatic
+    here."""
     if place == Recognition.CLOUD:
-        return choice if is_cloud(choice) else CLOUD_MODELS[0]
+        return retired(choice) if is_cloud(choice) else CLOUD_MODELS[0]
     if is_cloud(choice) or choice not in backend_choices():  # an old cloud choice: "groq/…"
         return "auto"
-    if not base.STANDALONE or place != Recognition.MAC:
-        return choice
     from ..core.backends import engine
 
     found = engine(choice)
-    return "auto" if found is not None and not found().available() else choice
+    if place != Recognition.MAC:  # the server has no engines that run only on a Mac
+        return "auto" if found and found.mac_only else choice
+    return "auto" if base.STANDALONE and found and not found().available() else choice
 
 
 _HOTKEY_KEY = re.compile(r"[A-Z0-9]|F(?:[1-9]|1[0-2])|Space")
@@ -255,9 +250,9 @@ class BarState(BaseModel):
 
 
 class LocalModel(BaseModel):
-    """This Mac's recognition model (mnema-asr) and its download."""
+    """This Mac's models of the chosen engine (mnema-asr) and their download."""
 
-    size: int = 0  # bytes on disk once downloaded
+    size: int = 0  # bytes still to download
     installed: bool = False
     downloading: bool = False
     progress: float | None = None  # the download's share; None — preparing the model
@@ -292,18 +287,12 @@ class MenuEnv(BaseModel):
 
 def asr_options(env: MenuEnv, current: str) -> list[tuple[str, str]]:
     """Recognition choices of this Mac or the server; the saved choice shows even without a list."""
-    from ..llm.providers import TITLES, provider_of
-
     out = list(env.asr_choices)
     if current not in {value for value, _title in out}:
-        provider = provider_of(current)
-        title = (
-            f"{TITLES[provider[0]]} · {provider[1]}"
-            if provider
-            else _("Automatic")
-            if current == "auto"
-            else current
-        )
+        if is_cloud(current):
+            title = CloudBackend.title
+        else:
+            title = _("Automatic") if current == "auto" else current
         out.append((current, title))
     return out
 

@@ -143,7 +143,8 @@ class SettingsField(BaseModel):
     key: str | None = None
     checked: bool = False
     enabled: bool = True
-    # choice: the chosen option in short; status: the status text; hotkey: "ctrl+opt+R"
+    # choice: the chosen option in short; status: the status text; hotkey: "ctrl+opt+R";
+    # button: its own text, when title names the row it stands in
     value: str = ""
     # status: a caption under the value
     detail: str = ""
@@ -285,7 +286,7 @@ class CleanupAsk(BaseModel):
     cancel: str = Field(default_factory=lambda: _("Cancel"))
 
 
-TEMPLATE_KEY = "summary_template"  # "About me and terms…"; ":<section>" for a section
+TEMPLATE_KEY = "summary_template"  # "About me and terms" in the settings
 
 
 class FormFieldKind(StrEnum):
@@ -304,6 +305,9 @@ class FormField(BaseModel):
     # choice: key is the value in values, detail explains the option ("free")
     choices: list[Choice] = Field(default_factory=list)
     value: str = ""  # text: what the field starts with; a secret never has one
+    # id of a choice field: shown only while that choice is at this field's id; the values of
+    # hidden fields are kept and sent too
+    shown_by: str = ""
 
 
 class FormAsk(BaseModel):
@@ -531,8 +535,27 @@ def _settings_sample(*, idle: bool = True, update: SettingsField = _UPDATE_FOUND
                                 title="Движок",
                                 value="Автоматически",
                                 choices=[
-                                    c(key="asr:auto", title="Автоматически", checked=True),
-                                    c(key="asr:parakeet", title="Parakeet"),
+                                    c(
+                                        key="asr:auto",
+                                        title="Автоматически",
+                                        detail="Выбирает движок по языку",
+                                        checked=True,
+                                    ),
+                                    c(
+                                        key="asr:parakeet",
+                                        title="Parakeet",
+                                        detail="25 европейских языков",
+                                    ),
+                                    c(
+                                        key="asr:gigaam",
+                                        title="GigaAM",
+                                        detail="Русский и английский",
+                                    ),
+                                    c(
+                                        key="asr:cohere",
+                                        title="Cohere",
+                                        detail="Английский и ещё 13 языков",
+                                    ),
                                 ],
                             ),
                             f(
@@ -564,8 +587,9 @@ def _settings_sample(*, idle: bool = True, update: SettingsField = _UPDATE_FOUND
                             ),
                             f(
                                 kind=FieldKind.BUTTON,
-                                title="О себе и термины…",
-                                key="summary_template",
+                                title="О себе и термины",
+                                value="Изменить…",
+                                key=TEMPLATE_KEY,
                             ),
                         ],
                     ),
@@ -650,9 +674,7 @@ def _settings_sample(*, idle: bool = True, update: SettingsField = _UPDATE_FOUND
         buttons = ("server_setup", "server_off", "deepl_setup")
         for tab in model.tabs:
             for field in (x for s in tab.sections for x in s.fields):
-                record = field.kind != FieldKind.STATUS and not (field.key or "").startswith(
-                    TEMPLATE_KEY
-                )
+                record = field.kind != FieldKind.STATUS and field.key != TEMPLATE_KEY
                 if (tab.id == "record" and record) or field.key in buttons:
                     field.enabled = False
                     for item in field.choices:
@@ -1155,7 +1177,7 @@ def _samples() -> dict[str, BaseModel]:
                 asrs=[
                     Choice(key="auto", title="Автоматически"),
                     Choice(key="parakeet", title="Parakeet"),
-                    Choice(key="openai/gpt-4o-transcribe", title="OpenAI · gpt-4o-transcribe"),
+                    Choice(key="openai/gpt-transcribe", title="OpenAI"),
                 ],
                 sources=[
                     Choice(key="mic", title="Микрофон", checked=True),
@@ -1179,12 +1201,29 @@ def _samples() -> dict[str, BaseModel]:
                 title="О себе и термины",
                 fields=[
                     FormField(
+                        id="section",
+                        label="Для",
+                        kind=FormFieldKind.CHOICE,
+                        choices=[
+                            Choice(key="text", title="Все записи", checked=True),
+                            Choice(key="text:Работа", title="Работа"),
+                        ],
+                    ),
+                    FormField(
                         id="text",
                         label="Текст",
                         kind=FormFieldKind.TEXT,
                         placeholder="Меня зовут Аня, я тимлид.",
-                        value="Меня зовут Гриша.\nТермины: Power BI, SQL.",
-                    )
+                        value="Меня зовут Аня.\nТермины: Power BI, SQL.",
+                        shown_by="section",
+                    ),
+                    FormField(
+                        id="text:Работа",
+                        label="Текст",
+                        kind=FormFieldKind.TEXT,
+                        placeholder="Имена коллег и термины проекта",
+                        shown_by="section",
+                    ),
                 ],
             ),
         ),

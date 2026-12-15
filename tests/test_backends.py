@@ -49,22 +49,24 @@ def test_phased_none_fraction_is_message_only() -> None:
 def test_automatic_choice_is_parakeet_for_its_languages_and_the_cloud_for_the_rest(
     monkeypatch,
 ) -> None:
-    """AUTO: no language or one of Parakeet's 25 → Parakeet; another language is recognized only
-    in the cloud, and the audio does not go there by itself. A cloud model is chosen by name."""
+    """AUTO where only Parakeet is installed: no language or one of its 25 → Parakeet; another
+    language is recognized only in the cloud, and the audio does not go there by itself. A cloud
+    model is chosen by name."""
     monkeypatch.setattr(b.ParakeetBackend, "available", lambda self: True)
+    monkeypatch.setattr(b.GigaamBackend, "available", lambda self: False)
     for lang in (None, "ru", "en", "uk"):
         assert isinstance(select_backend("auto", lang=lang), b.ParakeetBackend)
     with pytest.raises(MediaError, match="^Этот язык распознаёт только облако$"):
         select_backend("auto", lang="ja")
-    cloud = select_backend("openai/gpt-4o-mini-transcribe", lang="ja")
+    cloud = select_backend("openai/gpt-transcribe", lang="ja")
     assert isinstance(cloud, b.CloudBackend)
-    assert (cloud.name, cloud.model) == ("openai/gpt-4o-mini-transcribe",) * 2
+    assert (cloud.name, cloud.model) == ("openai/gpt-transcribe",) * 2
     be = select_backend("auto", lang="ru", model="large-v3")  # an old CLI's model
     assert (be.name, be.model) == ("parakeet", "parakeet-ultra")
 
 
-def test_automatic_choice_without_parakeet_names_the_missing_engine(monkeypatch) -> None:
-    monkeypatch.setattr(b.ParakeetBackend, "available", lambda self: False)
+def test_automatic_choice_without_engines_names_what_is_missing(monkeypatch) -> None:
+    monkeypatch.setattr(b.LocalEngine, "available", lambda self: False)
     with using("en"), pytest.raises(MediaError, match="^No transcription engine is installed"):
         select_backend("auto", lang="ru")
 

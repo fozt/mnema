@@ -4,8 +4,11 @@ recognizer (on the server, the silero session)."""
 
 from __future__ import annotations
 
+import email
+import http.server
 import importlib.util
 import io
+import json
 import threading
 import types
 import wave
@@ -23,6 +26,7 @@ from tests import onnx_stubs
 
 SR = 16000
 KEY = "sk-proj-cloud-engine-test"
+OLD_MODELS = ("openai/gpt-4o-transcribe", "openai/gpt-4o-mini-transcribe")
 
 
 @pytest.fixture
@@ -72,8 +76,8 @@ def _track(path, seconds: float):
     return path
 
 
-def _recognize(wav, *, model="openai/gpt-4o-transcribe", lang=None) -> Transcript:
-    return backends.CloudBackend(model, key=KEY).run(wav, lang=lang)
+def _recognize(wav, *, lang=None) -> Transcript:
+    return backends.CloudBackend(key=KEY).run(wav, lang=lang)
 
 
 def _thrice(sample: str) -> str:
@@ -123,8 +127,8 @@ def test_each_window_is_one_request_and_keeps_its_time(tmp_path, speech, sent) -
     sent.by_length.update({11.0: first, 7.0: second})
     tr = _recognize(_track(tmp_path / "mic.wav", 30))
     assert sorted(c["seconds"] for c in sent.calls) == [7.0, 11.0]
-    assert {(c["model"], c["api_key"], c["language"]) for c in sent.calls} == {
-        ("openai/gpt-4o-transcribe", KEY, None)
+    assert {(c["model"], c["api_key"], c["languages"]) for c in sent.calls} == {
+        ("openai/gpt-transcribe", KEY, None)
     }
     assert [(s.start, s.end, s.text) for s in tr.segments] == [
         (1.0, 12.0, "Первая длинная реплика."),
@@ -161,11 +165,53 @@ def test_continuous_speech_goes_in_parts_in_the_chosen_language(tmp_path, speech
     speech += [(0, 100), (100.3, 200), (200.3, 300)]
     sent.answers.update({1: RUSSIAN, 2: RUSSIAN, 3: RUSSIAN})
     wav = _track(tmp_path / "mic.wav", 301)
-    tr = _recognize(wav, model="openai/gpt-4o-mini-transcribe", lang="en")
-    assert {c["language"] for c in sent.calls} == {"en"}
-    assert {c["model"] for c in sent.calls} == {"openai/gpt-4o-mini-transcribe"}
+    tr = _recognize(wav, lang="en")
+    assert [c["languages"] for c in sent.calls] == [["en"]] * 3
     assert [(s.start, s.end) for s in tr.segments] == [(0.0, 100.0), (100.3, 200.0), (200.3, 300.0)]
     assert tr.language == "en"
+
+
+@pytest.mark.parametrize("lang", [None, "ru"])
+@pytest.mark.parametrize("choice", ["openai/gpt-transcribe", *OLD_MODELS])
+def test_the_request_is_what_openai_documents(tmp_path, speech, monkeypatch, choice, lang) -> None:
+    """The form as a local server gets it, litellm included: the current model whatever the saved
+    choice, its list of languages instead of "language", and an answer format it has."""
+    forms: list[list[tuple[str, str]]] = []
+
+    class OpenAI(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            head = f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode()
+            parts = email.message_from_bytes(head + body).get_payload()
+            fields = [(p.get_param("name", header="Content-Disposition"), p) for p in parts]
+            forms.append([(n, p.get_filename() or p.get_payload()) for n, p in fields])
+            answer = json.dumps({"text": "Привет.", "languages": []}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(answer)))
+            self.end_headers()
+            self.wfile.write(answer)
+
+        def log_message(self, *args):
+            pass
+
+    speech += [(1, 3)]
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), OpenAI)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("OPENAI_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    try:
+        backend = backends.select_backend(choice)
+        backend.key = KEY
+        tr = backend.run(_track(tmp_path / "mic.wav", 4), lang=lang)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert tr.text == "Привет."
+    [form] = forms
+    assert sorted(form) == sorted(
+        [("model", "gpt-transcribe"), ("response_format", "json"), ("file", "speech.wav")]
+        + ([("languages[]", lang)] if lang else [])
+    )
 
 
 def test_the_model_never_hears_the_text_before(tmp_path, speech, monkeypatch) -> None:
@@ -205,8 +251,8 @@ def test_short_clips_get_the_language_of_the_speech_wherever_they_are(
     speech += [(0, 1), (10, 16), (20, 26), (40, 41)]
     sent.by_length[6.0] = heard
     tr = _recognize(_track(tmp_path / "mic.wav", 45))
-    assert {c["language"] for c in sent.calls if c["seconds"] == 6.0} == {None}
-    assert [c["language"] for c in sent.calls if c["seconds"] == 1.0] == [lang, lang]
+    assert [c["languages"] for c in sent.calls if c["seconds"] == 6.0] == [None, None]
+    assert [c["languages"] for c in sent.calls if c["seconds"] == 1.0] == [[lang], [lang]]
     assert tr.language is None
 
 
@@ -217,7 +263,7 @@ def test_a_language_the_text_cannot_prove_is_left_to_the_model(
     """Script and a few look-alike words are no proof: a Kazakh call must not go out as Ukrainian,
     or an Italian one as English."""
     clips = _short_clips_around_speech(speech, sent, tmp_path, _thrice(OTHER_LANGUAGES[language]))
-    assert [c["language"] for c in clips] == [None, None]
+    assert [c["languages"] for c in clips] == [None, None]
 
 
 def test_false_lines_of_short_clips_prove_nothing(tmp_path, speech, sent) -> None:
@@ -225,7 +271,7 @@ def test_false_lines_of_short_clips_prove_nothing(tmp_path, speech, sent) -> Non
     speech += [(i * 3, i * 3 + 1) for i in range(20)]
     sent.by_length[1.0] = "Thank you for watching. Thanks for watching!"
     _recognize(_track(tmp_path / "mic.wav", 61))
-    assert {c["language"] for c in sent.calls} == {None}
+    assert [c["languages"] for c in sent.calls] == [None] * 20
 
 
 def test_an_english_greeting_does_not_decide_a_russian_call(tmp_path, speech, sent) -> None:
@@ -236,25 +282,25 @@ def test_an_english_greeting_does_not_decide_a_russian_call(tmp_path, speech, se
     sent.by_length[6.0] = lambda seconds: {"text": next(answers)}
     sent.by_length[1.0] = "Thank you for watching."
     _recognize(_track(tmp_path / "mic.wav", 50))
-    assert [c["language"] for c in sent.calls if c["seconds"] == 6.0] == [None, None, None]
-    assert [c["language"] for c in sent.calls if c["seconds"] == 1.0] == ["ru", "ru"]
+    assert [c["languages"] for c in sent.calls if c["seconds"] == 6.0] == [None, None, None]
+    assert [c["languages"] for c in sent.calls if c["seconds"] == 1.0] == [["ru"], ["ru"]]
 
 
 def test_half_russian_half_english_names_no_language(tmp_path, speech, sent) -> None:
     clips = _short_clips_around_speech(speech, sent, tmp_path, RUSSIAN, ENGLISH)
-    assert [c["language"] for c in clips] == [None, None]
+    assert [c["languages"] for c in clips] == [None, None]
 
 
 def test_a_few_words_of_speech_prove_nothing(tmp_path, speech, sent) -> None:
     clips = _short_clips_around_speech(speech, sent, tmp_path, "Сегодня мы обсудили план.")
-    assert [c["language"] for c in clips] == [None, None]
+    assert [c["languages"] for c in clips] == [None, None]
 
 
 def test_a_busy_service_is_asked_again(tmp_path, speech, sent) -> None:
     speech += [(1, 3)]
     busy = httpx.Response(503, headers={"retry-after": "0"}, request=httpx.Request("POST", "x"))
     sent.answers[1] = litellm.ServiceUnavailableError(
-        message="overloaded", llm_provider="openai", model="gpt-4o-transcribe", response=busy
+        message="overloaded", llm_provider="openai", model="gpt-transcribe", response=busy
     )
     tr = _recognize(_track(tmp_path / "mic.wav", 4))
     assert len(sent.calls) == 2 and tr.text == "реплика 2"
@@ -265,7 +311,7 @@ def test_a_rejected_key_is_a_track_remark_in_the_users_words(tmp_path, speech, s
     recognition process pipe as text."""
     speech += [(1, 3)]
     sent.answers[1] = litellm.AuthenticationError(
-        message="Incorrect API key provided", llm_provider="openai", model="gpt-4o-transcribe"
+        message="Incorrect API key provided", llm_provider="openai", model="gpt-transcribe"
     )
     with pytest.raises(litellm.AuthenticationError) as refused:
         _recognize(_track(tmp_path / "mic.wav", 4))
@@ -288,7 +334,7 @@ def test_a_rejected_key_is_a_track_remark_in_the_users_words(tmp_path, speech, s
 def test_no_key_is_refused_before_any_request(tmp_path, speech, sent) -> None:
     speech += [(1, 3)]
     with pytest.raises(MediaError) as refused:
-        backends.select_backend("openai/gpt-4o-transcribe").run(_track(tmp_path / "mic.wav", 4))
+        backends.select_backend("openai/gpt-transcribe").run(_track(tmp_path / "mic.wav", 4))
     assert str(refused.value) == (
         "Нет ключа OpenAI для распознавания. Задайте его в настройках Mnema на Mac"
     )
@@ -297,7 +343,8 @@ def test_no_key_is_refused_before_any_request(tmp_path, speech, sent) -> None:
 
 def test_automatic_choice_never_goes_to_the_cloud(monkeypatch) -> None:
     """Even as the only engine that works here, the cloud is never chosen automatically nor
-    listed among this machine's engines; the CLI takes both OpenAI models by name."""
+    listed among this machine's engines; the CLI takes it by name, a saved script with an earlier
+    model included."""
     find = importlib.util.find_spec
     monkeypatch.setattr(
         importlib.util, "find_spec", lambda n, *a, **k: object() if n == "onnxruntime" else find(n)
@@ -306,9 +353,9 @@ def test_automatic_choice_never_goes_to_the_cloud(monkeypatch) -> None:
     with pytest.raises(MediaError):
         backends.select_backend("auto", lang="ru")
     assert backends.installed_engines() == []
-    for model in backends.CLOUD_MODELS:
+    for model in ("openai/gpt-transcribe", *OLD_MODELS):
         args = build_parser().parse_args(["transcribe", "call.mp3", "--backend", model])
-        assert backends.select_backend(args.backend).name == model
+        assert backends.select_backend(args.backend).name == "openai/gpt-transcribe"
 
 
 def test_on_the_server_the_track_is_cut_where_silero_hears_speech(tmp_path, sent, monkeypatch):

@@ -191,6 +191,12 @@ final class LiveForm: Identifiable {
         values = Self.values(ask, keeping: [:], clearing: [])
     }
 
+    /// Fields on screen: one tied to a choice only while it is the chosen one. Values of the others
+    /// stay and are sent too.
+    var shownFields: [FormField] {
+        ask.fields.filter { $0.shownBy.isEmpty || values[$0.shownBy] == $0.id }
+    }
+
     func nextEvent(_ op: String) -> Incoming {
         lastSent += 1
         return .formEvent(id: id, rev: lastSent, op: op, values: values)

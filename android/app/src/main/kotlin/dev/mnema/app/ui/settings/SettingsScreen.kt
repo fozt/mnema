@@ -66,6 +66,7 @@ import dev.mnema.app.ui.components.SettingsGroup
 import dev.mnema.app.ui.components.SettingsRow
 import dev.mnema.app.ui.onboarding.rememberAccess
 import dev.mnema.app.ui.onboarding.rememberAccessActions
+import dev.mnema.app.ui.recordings.currentAsr
 import dev.mnema.app.ui.recordings.withSelected
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -165,13 +166,14 @@ private fun ProcessingGroup(vm: SettingsViewModel, settings: Settings, modifier:
     val focused = LocalWindowInfo.current.isWindowFocused
     // back in the app: servers are checked again
     LaunchedEffect(focused) { if (focused) vm.refreshNodes() }
-    val asr = withSelected(vm.asrChoices, settings.asr)
+    val selected = currentAsr(vm.asrChoices, settings.asr)
+    val asr = withSelected(vm.asrChoices, selected)
     SettingsGroup(PROCESSING_TITLE, modifier) {
         NodeRows(vm, settings, adding) { adding = it }
         ChoiceRow(Icons.Rounded.Translate, colors.secondary, CALL_LANG, Lang.entries, settings.lang, { it.title }) {
             vm.setLang(it)
         }
-        ChoiceRow(Icons.Rounded.GraphicEq, colors.primary, ASR, asr, asr.first { it.id == settings.asr }, { it.title }) {
+        ChoiceRow(Icons.Rounded.GraphicEq, colors.primary, ASR, asr, asr.first { it.id == selected }, { it.title }) {
             vm.setAsr(it.id)
         }
         ChoiceRow(

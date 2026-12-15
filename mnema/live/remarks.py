@@ -356,10 +356,10 @@ def video_failed(reason: str) -> Remark:
 def node_asr_reason(error: Exception) -> str:
     """Why recognition failed: a cloud refusal in the user's words, otherwise only where it
     failed (the engine's text may point to a terminal)."""
-    from ..core.backends import NoCloudKey, OnlyCloud
+    from ..core.backends import LanguageRefused, NoCloudKey
     from ..core.mac_helper import HelperError
 
-    if isinstance(error, (NoCloudKey, OnlyCloud)):
+    if isinstance(error, (NoCloudKey, LanguageRefused)):
         return str(error)
     if isinstance(error, HelperError) and error.known:  # no space, no network, an Intel Mac
         return error.reason

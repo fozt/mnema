@@ -53,6 +53,7 @@ import dev.mnema.app.ui.recordings.filterRecordings
 import dev.mnema.app.ui.recordings.PartChoice
 import dev.mnema.app.ui.recordings.PartForm
 import dev.mnema.app.ui.recordings.RecordingViewModel
+import dev.mnema.app.ui.recordings.currentAsr
 import dev.mnema.app.ui.recordings.currentTitle
 import dev.mnema.app.ui.recordings.detailActions
 import dev.mnema.app.ui.recordings.groupByDay
@@ -732,6 +733,17 @@ class RecordingsUiTest {
         val withoutSaved = withSelected(listOf(AsrOption("auto", "Автоматически")), "groq/whisper-large-v3")
         assertEquals(AsrOption("groq/whisper-large-v3", "groq/whisper-large-v3"), withoutSaved.last())
         assertEquals(node, withSelected(node, "groq/whisper-large-v3"))
+    }
+
+    @Test
+    fun aSavedCloudModelOfAnEarlierVersionStaysInTheCloud() {
+        val old = "openai/gpt-4o-mini-transcribe"
+        val auto = AsrOption("auto", "Автоматически")
+        assertEquals("openai/gpt-transcribe", currentAsr(listOf(auto, AsrOption("openai/gpt-transcribe", "OpenAI")), old))
+        // a server that has not been updated still offers it; one without a key or an answer offers no cloud
+        assertEquals(old, currentAsr(listOf(auto, AsrOption(old, old), AsrOption("openai/gpt-transcribe", "OpenAI")), old))
+        assertEquals(old, currentAsr(listOf(auto), old))
+        assertEquals("auto", currentAsr(listOf(auto, AsrOption("openai/gpt-transcribe", "OpenAI")), "auto"))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

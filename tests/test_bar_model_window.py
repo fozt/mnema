@@ -459,7 +459,7 @@ def test_cloud_on_a_mac_without_a_server_keeps_the_key_here(monkeypatch, tmp_pat
 
     def openai(request: httpx.Request) -> httpx.Response:
         asked.append(request.headers["authorization"])
-        return httpx.Response(200, json={"data": [{"id": "gpt-4o-transcribe", "created": 1}]})
+        return httpx.Response(200, json={"data": [{"id": "gpt-transcribe", "created": 1}]})
 
     monkeypatch.setattr(providers, "TRANSPORT", httpx.MockTransport(openai))
     platform = _Forms()

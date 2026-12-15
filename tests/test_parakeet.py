@@ -5,9 +5,11 @@ replies, cleanup, model files. The sessions are fakes of the real graphs; no mod
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import wave
+import weakref
 from pathlib import Path
 
 import numpy as np
@@ -206,6 +208,15 @@ def test_sessions_use_the_job_threads(monkeypatch, tmp_path, model_dir):
     assert enc.entries["session.intra_op.allow_spinning"] == "0"
 
 
+def test_release_frees_the_model_and_the_next_call_loads_it_again(monkeypatch, model_dir):
+    _install(monkeypatch, [])
+    model = weakref.ref(pk.model())
+    pk.release()
+    gc.collect()
+    assert model() is None
+    assert pk.model() is not None
+
+
 def test_speech_spans_come_from_silero(monkeypatch, tmp_path, model_dir):
     """Recognizer.speech: the raw silero spans in samples, cut at the given length."""
     _install(monkeypatch, [], speech=[(1, 3)], seconds=5)
@@ -266,6 +277,15 @@ def test_downloaded_files_are_checked_once_and_then_read_from_the_cache(hub):
     assert "Скачиваю модель распознавания, только в первый раз…" in steps
     hub["fail"] = AssertionError("the cache is read without the network")
     assert pk.model_dir() == folder
+
+
+def test_an_installed_model_stays_where_earlier_versions_put_it(monkeypatch, tmp_path) -> None:
+    """Another cache folder would download 900 MB again."""
+    from mnema.core import weights
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    folder = weights.cached(pk.MODEL, pk.ONNX_FILES)
+    assert folder == tmp_path / "mnema" / "parakeet-ultra" / "370cd32ef44065f6"
 
 
 def test_a_damaged_download_is_refused_and_downloaded_again(hub):

@@ -12,7 +12,8 @@
         "kind": "secret",
         "placeholder": "http://srv:8000",
         "choices": [],
-        "value": ""
+        "value": "",
+        "shown_by": ""
       }
     ],
     "rev": 0,

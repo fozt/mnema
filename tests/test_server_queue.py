@@ -161,7 +161,7 @@ def test_cloud_job_starts_while_memory_holds_a_local_one_which_starts_when_memor
     try:
         assert first_entered.wait(3)
         held = submit(client, tmp_path / "a", 1).json()["id"]
-        cloud = submit(client, tmp_path / "a", 2, asr="openai/gpt-4o-transcribe").json()["id"]
+        cloud = submit(client, tmp_path / "a", 2, asr="openai/gpt-transcribe").json()["id"]
         assert finished(client, cloud)["status"] == "done"
         assert client.get(f"/api/jobs/{held}").json()["status"] == "pending"
         machine["free"] = 6 * GIB

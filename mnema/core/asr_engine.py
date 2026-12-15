@@ -10,7 +10,7 @@ import wave
 from pathlib import Path
 from typing import Any, Protocol
 
-from .base import Progress, noop
+from .base import Progress, noop, phased
 from .models import Segment, Word
 
 SR = 16000
@@ -35,18 +35,34 @@ class Recognizer(Protocol):
         ...
 
 
-def local_recognizer() -> Recognizer:
-    """This machine's recognizer: on the Mac mnema-asr of Mnema.app (CoreML), elsewhere
-    Parakeet Ultra on ONNX Runtime."""
+def local_recognizer(engine: str = "parakeet") -> Recognizer:
+    """This machine's recognizer of an engine: on the Mac mnema-asr of Mnema.app (CoreML),
+    elsewhere ONNX Runtime."""
     from . import base
 
     if base.STANDALONE:
         from .mac_helper import MacHelper
 
-        return MacHelper()
+        return MacHelper(engine)
+    if engine == "gigaam":
+        from .gigaam import OnnxGigaam
+
+        return OnnxGigaam()
     from .parakeet import OnnxParakeet
 
     return OnnxParakeet()
+
+
+def tracks(
+    recognizer: Recognizer, wavs: list[Path], *, lang: str | None = None, on: Progress = noop
+) -> list[list[Word]]:
+    """The words of each track: one request where the recognizer takes several (the Mac)."""
+    from .mac_helper import MacHelper
+
+    if isinstance(recognizer, MacHelper):
+        return recognizer.tracks(wavs, lang=lang, on=on)
+    parts = phased(on, *([1.0] * len(wavs)))
+    return [recognizer.words(w, on=part) for w, part in zip(wavs, parts, strict=True)]
 
 
 def replies(words: list[Word], *, gap: float = REPLY_GAP_S) -> list[Segment]:
@@ -74,6 +90,22 @@ def group_speech(
         else:
             windows.append((s, e))
     return windows
+
+
+def wav_seconds(wav: Path) -> float:
+    with wave.open(str(wav)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def cut_wav(wav: Path, spans: list[tuple[int, int]], dst: Path) -> Path:
+    """The spans (samples) of a WAV one after another, half a second of silence after each."""
+    with wave.open(str(wav)) as src, wave.open(str(dst), "wb") as out:
+        out.setparams(src.getparams())
+        for start, end in spans:
+            src.setpos(min(start, src.getnframes()))
+            out.writeframes(src.readframes(end - start))
+            out.writeframes(bytes(SR // 2 * src.getsampwidth() * src.getnchannels()))
+    return dst
 
 
 def read_wav(wav: Path) -> Any:

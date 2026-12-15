@@ -238,6 +238,7 @@ struct FormField: Codable, Hashable, Identifiable {
     var placeholder: String
     var choices: [Choice]  // choice: key is the value in values, detail explains the option
     var value: String  // text: what the field starts with; a secret never has one
+    var shownBy: String  // id of a choice: shown only while that choice is at this field's id
 }
 
 /// A window with fields and a check: actions are Incoming.formEvent, engine replies Outgoing.form.

@@ -809,7 +809,7 @@ def test_transcript_written_right_after_recognition(monkeypatch, tmp_path) -> No
     _patch_build(monkeypatch, {})
     speech = _long_speech(monkeypatch, "en")
     on_disk: list[str] = []
-    edited = "mic: We agreed on the release date with Grisha.\n"
+    edited = "mic: We agreed on the release date with Anna.\n"
 
     def summary_model(system, content, **k):
         on_disk.append((base / "transcript.txt").read_text(encoding="utf-8"))
@@ -1117,14 +1117,15 @@ def test_cloud_context_failure_still_names_folder(monkeypatch, tmp_path) -> None
         ("auto", "ru", None),
         ("parakeet", "ru", "parakeet"),
         ("parakeet", None, "parakeet"),
-        ("gigaam", "ru", None),  # a choice of an earlier version: automatic
-        ("whisper", "en", None),
-        ("openai/gpt-4o-transcribe", "ja", "openai/gpt-4o-transcribe"),
+        ("gigaam", "ru", "gigaam"),
+        ("whisper", "en", None),  # a choice of an earlier version: automatic
+        ("openai/gpt-transcribe", "ja", "openai/gpt-transcribe"),
+        ("openai/gpt-4o-transcribe", "ja", "openai/gpt-transcribe"),
     ],  # fmt: skip
 )
 def test_chosen_speech_model_goes_to_recognition(monkeypatch, tmp_path, asr, lang, backend) -> None:
     """The chosen recognition goes to the engine; "Automatic" and a retired engine go with no
-    choice (the core decides)."""
+    choice (the core decides), an earlier cloud model as the current one."""
     _patch_build(monkeypatch, {})
     calls: list = []
     _fake_dispatch(monkeypatch, calls=calls)
@@ -1160,9 +1161,7 @@ def test_cloud_speech_model_without_key_is_a_remark(monkeypatch, tmp_path) -> No
     import litellm
 
     monkeypatch.setattr(litellm, "transcription", lambda **kw: pytest.fail("no key, no request"))
-    prepared = build_live(
-        LiveConfig(asr="openai/gpt-4o-transcribe", lang="ru"), base=tmp_path / "x"
-    )
+    prepared = build_live(LiveConfig(asr="openai/gpt-transcribe", lang="ru"), base=tmp_path / "x")
     _write_wav(prepared)
     result, _ = finalize_live(prepared, _live_tracks(), retitle=False)
     [remark] = [r for r in result.remarks if r.step == Step.ASR]
@@ -1232,13 +1231,13 @@ def test_cloud_asr_does_not_depend_on_runner_or_local_language_model(monkeypatch
     calls: list = []
     _fake_dispatch(monkeypatch, calls=calls)
     prepared = build_live(
-        LiveConfig(asr="openai/gpt-4o-transcribe", runner=runner, summary=False),
+        LiveConfig(asr="openai/gpt-transcribe", runner=runner, summary=False),
         base=tmp_path / "recording",
     )
     _write_wav(prepared)
     result, full = finalize_live(prepared, _live_tracks(), retitle=False)
     assert [(c["op"], c["params"], c["runner"], c["local"]) for c in calls] == [
-        ("transcribe", {"backend": "openai/gpt-4o-transcribe"}, None, True)
+        ("transcribe", {"backend": "openai/gpt-transcribe"}, None, True)
     ]
     assert result.transcript_txt.is_file()
     assert not result.defer_command

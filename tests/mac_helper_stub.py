@@ -85,8 +85,7 @@ for line in sys.stdin:
         progress("download", 1.0)
         progress("load", None)
         c["installed"][payload["id"]] = True
-        if payload["id"] == "parakeet":
-            c["installed"]["vad"] = True
+        c["installed"]["vad"] = True  # a part of every recognizer
         config_file.write_text(json.dumps(c), encoding="utf-8")
         send(replies["download"])
     elif operation == "transcribe":
@@ -109,6 +108,9 @@ for line in sys.stdin:
 """
 
 
+ALL = ("parakeet", "gigaam", "cohere", "vad")
+
+
 class Helper:
     """The stub's files: the program, its behaviour and the log of what it was asked."""
 
@@ -121,7 +123,7 @@ class Helper:
         self.path.chmod(0o755)
         self._config = folder / "helper.json"
         self._log = folder / "helper.log"
-        self.configure(installed={"parakeet": True, "vad": True}, **config)
+        self.configure(installed=dict.fromkeys(ALL, True), **config)
 
     def configure(self, **changes: object) -> None:
         current = self.config() if self._config.exists() else {}

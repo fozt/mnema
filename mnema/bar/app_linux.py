@@ -338,7 +338,6 @@ class TrayApp:
             env,
             hotkey_error=rt.hotkey_error,
             idle=rt.state.phase == Phase.IDLE,
-            sections=view.sections,
         )
         model = panel_model(rt.state, rt.prefs, env, cards, settings, sections=view.sections)
         if show:
@@ -390,7 +389,6 @@ class TrayApp:
             rt.menu_env(),
             hotkey_error=rt.hotkey_error,
             idle=rt.state.phase == Phase.IDLE,
-            sections=rt.record_sections(),
         )
         if show:
             self._settings.show(model, tab=tab)

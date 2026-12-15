@@ -32,12 +32,13 @@ class Session:
 
 
 def install(monkeypatch, **handlers: Handler) -> types.SimpleNamespace:
-    """sys.modules["onnxruntime"] with sessions by file name: silero_vad, encoder, decoder.
+    """sys.modules["onnxruntime"] with sessions by file name: silero_vad, encoder, decoder, joint.
     The sessions this process already opened are forgotten."""
-    from mnema.core import parakeet, vad
+    from mnema.core import gigaam, parakeet, vad
 
     monkeypatch.setattr(vad, "_SESSION", None)
     monkeypatch.setattr(parakeet, "_MODEL", None)
+    monkeypatch.setattr(gigaam, "_MODEL", None)
     sessions: list[Session] = []
 
     def open_session(path, sess_options=None, providers=None):
@@ -126,5 +127,60 @@ def decoder(vocab: int, seen: list[dict] | None = None) -> Handler:
             "output_states_1": states[0] + 1,
             "output_states_2": states[1] + 1,
         }
+
+    return run
+
+
+def gigaam_encoder(script: list[dict[int, list[int]]], seen: list[int] | None = None) -> Handler:
+    """GigaAM encoder [1, 64, T] → [1, 768, T']: call i puts token+1 of the tokens of frame t of
+    script[i] into channels 0, 1, … of that frame."""
+    it = iter(script)
+
+    def run(feeds: dict) -> dict:
+        x, length = feeds["audio_signal"], feeds["length"]
+        assert x.ndim == 3 and x.shape[:2] == (1, 64) and x.dtype == np.float32
+        assert length.dtype == np.int64 and list(length) == [x.shape[2]]
+        if seen is not None:
+            seen.append(x.shape[2])
+        frames = (x.shape[2] - 1) // 4 + 1
+        out = np.zeros((1, 768, frames), np.float32)
+        for frame, tokens in next(it).items():
+            out[0, : len(tokens), frame] = [t + 1 for t in tokens]
+        return {"encoded": out, "encoded_len": np.array([frames], np.int32)}
+
+    return run
+
+
+def gigaam_decoder(seen: list[dict] | None = None) -> Handler:
+    """GigaAM's LSTM: new states are the old ones + 1; the output carries the state, so the joint
+    knows how many tokens were fed."""
+
+    def run(feeds: dict) -> dict:
+        x, h, c = feeds["x"], feeds["h.1"], feeds["c.1"]
+        assert x.shape == (1, 1) and x.dtype == np.int64
+        assert all(s.shape == (1, 1, 320) and s.dtype == np.float32 for s in (h, c))
+        if seen is not None:
+            seen.append({"token": int(x[0, 0]), "state": float(h[0, 0, 0])})
+        return {"dec": h + 1, "h": h + 1, "c": c + 1}
+
+    return run
+
+
+def gigaam_joint(vocab: int) -> Handler:
+    """GigaAM's joint: the frame's tokens one after another while the decoder output changes,
+    then blank = vocab - 1."""
+    frame: dict = {"enc": None, "fed": 0}
+
+    def run(feeds: dict) -> dict:
+        enc, dec = feeds["enc"], feeds["dec"]
+        assert enc.shape == (1, 768, 1) and enc.dtype == np.float32
+        assert dec.shape == (1, 320, 1) and dec.dtype == np.float32
+        fed = int(dec[0, 0, 0])
+        if frame["enc"] is None or not np.array_equal(enc, frame["enc"]):
+            frame.update(enc=enc.copy(), fed=fed)
+        value = int(enc[0, fed - frame["fed"], 0])
+        logits = np.zeros((1, 1, 1, vocab), np.float32)
+        logits[0, 0, 0, value - 1 if value else vocab - 1] = 1
+        return {"joint": logits}
 
     return run

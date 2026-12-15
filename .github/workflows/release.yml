@@ -108,7 +108,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     env:
-      # one Swift for every release: it is an input of the runtime key, and FluidAudio 0.18.0
+      # one Swift for every release: it is an input of the runtime key, and FluidAudio 0.18.7
       # builds with its Package.swift for Swift 6.0/6.1 (the same as the CI swift job)
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:

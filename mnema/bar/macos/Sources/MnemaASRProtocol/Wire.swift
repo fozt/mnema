@@ -31,7 +31,11 @@ public enum ASRWire {
             guard let wavs = payload["wavs"] as? [String], !wavs.isEmpty, wavs.allSatisfy({ !$0.isEmpty }) else {
                 throw ASRFailure(.protocol, "transcribe needs a list of wavs")
             }
-            return .transcribe(id: try text("id"), wavs: wavs)
+            let lang = payload["lang"].flatMap { $0 is NSNull ? nil : $0 }
+            guard lang == nil || lang is String else {
+                throw ASRFailure(.protocol, "lang is not a language code")
+            }
+            return .transcribe(id: try text("id"), wavs: wavs, lang: (lang as? String).flatMap { $0.isEmpty ? nil : $0 })
         case "speech":
             return .speech(wav: try text("wav"))
         default:
@@ -53,8 +57,9 @@ public enum ASRWire {
 public enum Request: Equatable, Sendable {
     case models
     case download(id: String)
-    /// All tracks of a recording in one process, so the model loads once.
-    case transcribe(id: String, wavs: [String])
+    /// All tracks of a recording in one process, so the model loads once. lang: the language of the
+    /// speech, nil for the model to tell; only cohere reads it.
+    case transcribe(id: String, wavs: [String], lang: String? = nil)
     /// Raw speech segments in samples at 16 kHz; Python groups them.
     case speech(wav: String)
 }
@@ -114,7 +119,7 @@ public struct Word: Codable, Equatable, Sendable {
 
     public init(text: String, start: Double, end: Double) {
         self.text = text
-        // Times are encoder frames (80 ms): milliseconds keep them exact and the JSON short.
+        // Times are encoder frames (40 or 80 ms): milliseconds keep them exact and the JSON short.
         self.start = (start * 1000).rounded() / 1000
         self.end = (end * 1000).rounded() / 1000
     }

@@ -63,7 +63,12 @@ def rt(monkeypatch, tmp_path) -> BarRuntime:
     return BarRuntime(prefs_file=tmp_path / "bar.json")
 
 
-_ASR = [("auto", "Автоматически"), ("parakeet", "Parakeet")]
+_ASR = [
+    ("auto", "Автоматически"),
+    ("parakeet", "Parakeet"),
+    ("gigaam", "GigaAM"),
+    ("cohere", "Cohere"),
+]
 HOME = MenuEnv(
     mac=True, server="http://srv:8123", server_ok=True, server_name="Дом", server_records=128,
     server_llm=True, server_model="gemini/gemini-flash-latest", asr_choices=_ASR,
@@ -99,7 +104,7 @@ def test_record_tab_and_server_buttons_locked_while_busy() -> None:
     ]  # fmt: skip
     assert [c.key for f in busy for c in f.choices if c.enabled] == []
     assert [f.title for f in busy if f.enabled] == [
-        "Модель", "О себе и термины…", "Дом", "Записей на сервере", "Живой перевод",
+        "Модель", "О себе и термины", "Дом", "Записей на сервере", "Живой перевод",
         "Начать или остановить запись",
         "Скрывать запись в строке меню", "Открывать при входе в систему", "Завершить Mnema",
         f"Mnema {__version__}", "Проверить обновления",
@@ -131,7 +136,7 @@ def test_model_row_and_choice_only_on_the_mac() -> None:
     ]
     linux = processing(MenuEnv(server="http://srv:8123"))
     assert [row[0] for row in linux] == [
-        "Распознавание", "Движок", "Составлять пересказ", "Язык пересказа", "О себе и термины…",
+        "Распознавание", "Движок", "Составлять пересказ", "Язык пересказа", "О себе и термины",
     ]  # fmt: skip
     assert linux[2][2] == "Модель не настроена"
     assert processing(MenuEnv(server="http://srv:8123", server_llm=True))[2][2] == ""
@@ -657,7 +662,7 @@ def test_processing_tab_offers_local_and_cloud_speech_models() -> None:
     assert field.value == "Автоматически"
     cloud = BarPrefs(recognition="cloud", asr="openai/gpt-4o-mini-transcribe")
     gone = _field(settings_model(cloud, MenuEnv()), "Движок")
-    assert gone.value == "OpenAI · gpt-4o-mini-transcribe" and gone.choices[-1].checked
+    assert gone.value == "OpenAI" and gone.choices[-1].checked
 
 
 def test_speech_model_choice_is_remembered(tmp_path) -> None:
@@ -736,7 +741,7 @@ def _home_server(monkeypatch, handler: Callable[[httpx.Request], httpx.Response]
             "choices": [
                 {"id": "auto", "title": "Автоматически"},
                 {"id": "parakeet", "title": "Parakeet"},
-                {"id": "openai/gpt-4o-transcribe", "title": "OpenAI · gpt-4o-transcribe"},
+                {"id": "openai/gpt-transcribe", "title": "OpenAI"},
             ]
         },
     }
@@ -808,8 +813,8 @@ def test_mac_switches_where_recognition_runs(monkeypatch, tmp_path) -> None:
     _settled()
     rows = _processing(rt)
     assert rows["Распознавание"].value == "в облаке"
-    assert [c.key for c in rows["Движок"].choices] == ["asr:openai/gpt-4o-transcribe"]
-    assert rt.prefs.asr == "openai/gpt-4o-transcribe"
+    assert [c.key for c in rows["Движок"].choices] == ["asr:openai/gpt-transcribe"]
+    assert rt.prefs.asr == "openai/gpt-transcribe"
     assert rows["Задать ключ OpenAI…"].key == "asr_key_setup"
     assert rt.processing_connection() is not None
 
@@ -862,7 +867,7 @@ def test_old_cloud_recognition_reads_as_automatic_or_the_cloud_model(tmp_path, o
     """A cloud model of an earlier version is no engine any more: on the server it is automatic,
     in the cloud the first cloud model."""
     path = tmp_path / "bar.json"
-    for place, asr in [("server", "auto"), ("cloud", "openai/gpt-4o-transcribe")]:
+    for place, asr in [("server", "auto"), ("cloud", "openai/gpt-transcribe")]:
         path.write_text(json.dumps({"recognition": place, "asr": old}), encoding="utf-8")
         assert load_prefs(path).asr == asr
 
@@ -880,7 +885,7 @@ def test_linux_recognizes_on_the_server_or_in_the_cloud(monkeypatch, tmp_path) -
     _settled()
     assert rt.prefs.recognition == "cloud" and rt.processing_connection() is not None
     assert json.loads((tmp_path / "bar.json").read_text(encoding="utf-8"))["recognition"] == "cloud"
-    assert [c.key for c in _processing(rt)["Движок"].choices] == ["asr:openai/gpt-4o-transcribe"]
+    assert [c.key for c in _processing(rt)["Движок"].choices] == ["asr:openai/gpt-transcribe"]
 
 
 def test_mac_server_without_a_model_and_without_a_server() -> None:
@@ -1083,6 +1088,9 @@ def mac_helper(monkeypatch, tmp_path):
     return helper
 
 
+_MAC_ENGINES = ["asr:auto", "asr:parakeet", "asr:gigaam", "asr:cohere"]
+
+
 def _settled_model() -> None:
     _settled()
     _join("mnema-bar-asr-model")
@@ -1112,20 +1120,21 @@ def test_choosing_this_mac_downloads_the_model_with_progress(mac_helper, tmp_pat
 
     try:
         rt.handle("recognition:mac")
-        _until(lambda: _model_row(rt) is not None and _model_row(rt).progress == 0.25)
-        assert _processing(rt)["Модель распознавания"].value == "Скачиваю… 25\u00a0%"
+        _until(lambda: _model_row(rt) is not None and _model_row(rt).progress)
+        assert _processing(rt)["Модель распознавания"].value == "Скачиваю… 14\u00a0%"
     finally:
         gate.write_text("")  # the download goes on
     _settled_model()
     rows = _processing(rt)
     assert "Модель распознавания" not in rows and "Скачать" not in rows
-    assert mac_helper.config()["installed"]["parakeet"]
-    assert [c.key for c in rows["Движок"].choices] == ["asr:auto", "asr:parakeet"]
+    installed = mac_helper.config()["installed"]
+    assert installed["parakeet"] and installed["gigaam"] and "cohere" not in installed
+    assert [c.key for c in rows["Движок"].choices] == _MAC_ENGINES
 
 
 def test_choosing_this_mac_with_the_model_there_downloads_nothing(mac_helper, tmp_path) -> None:
     """The model is there: choosing this Mac only reads its state, nothing shows a download."""
-    mac_helper.configure(installed={"parakeet": True, "vad": True})
+    mac_helper.configure(installed={"parakeet": True, "gigaam": True, "vad": True})
     (tmp_path / "bar.json").write_text(json.dumps({"recognition": "cloud"}), encoding="utf-8")
     rt = BarRuntime(prefs_file=tmp_path / "bar.json")
     _settled_model()
@@ -1148,7 +1157,7 @@ def test_a_mac_without_the_model_offers_to_download_it_and_tells_why_it_failed(
     _settled_model()
     rows = _processing(rt)
     row = rows["Модель распознавания"]
-    assert (row.value, row.detail) == ("Не скачана", "633 МБ")
+    assert (row.value, row.detail) == ("Не скачана", "1118 МБ")  # Parakeet and GigaAM
     assert rows["Скачать"].key == "asr_model_download"
     assert not mac_helper.config()["installed"]["parakeet"]
 
@@ -1168,3 +1177,15 @@ def test_a_mac_without_the_model_offers_to_download_it_and_tells_why_it_failed(
     rt.handle("asr_model_download")
     _settled_model()
     assert "Модель распознавания" not in _processing(rt)
+
+
+def test_choosing_an_engine_downloads_its_model(mac_helper, tmp_path) -> None:
+    mac_helper.configure(installed={"parakeet": True, "gigaam": True, "vad": True})
+    rt = BarRuntime(prefs_file=tmp_path / "bar.json")
+    _settled_model()
+    assert "Модель распознавания" not in _processing(rt)
+    rt.handle("asr:cohere")
+    _until(lambda: mac_helper.config()["installed"].get("cohere"))
+    _settled_model()
+    assert "Модель распознавания" not in _processing(rt)
+    assert mac_helper.operations().count("download") == 1

@@ -375,7 +375,7 @@ def test_key_step_and_cloud_recognition_refusals_read_in_english(monkeypatch) ->
         ]
         with pytest.raises(MediaError) as refused:
             providers.check_key(Provider.GEMINI, "AIza" + "x" * 35)
-        no_key = node_settings.asr_problem("openai/gpt-4o-transcribe")
+        no_key = node_settings.asr_problem("openai/gpt-transcribe")
         unknown = node_settings.asr_problem("deepseek/whisper")
     assert problems == [
         "A key is required",

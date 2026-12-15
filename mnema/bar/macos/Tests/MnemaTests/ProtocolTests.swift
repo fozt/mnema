@@ -123,9 +123,9 @@ func fixture(_ name: String) throws -> Data {
     let record = SectionLayout(processing.fields)
     #expect(record.lines.map { $0.fields.map(\.title) } == [
         ["Распознавание"], ["Движок"], ["Модель"], ["Выбрать модель…"],
-        ["Составлять пересказ"], ["Язык пересказа"],
+        ["Составлять пересказ"], ["Язык пересказа"], ["О себе и термины"],
     ])
-    #expect(record.footer.map(\.title) == ["О себе и термины…"])
+    #expect(record.footer.isEmpty)
     let server = SectionLayout(try #require(tabs["server"]?.sections.first).fields)
     #expect(server.footer.map(\.title) == ["Подключить другой…", "Отключить"])
     #expect(server.lines.allSatisfy { $0.fields.allSatisfy { $0.kind != .button } })
@@ -288,12 +288,25 @@ func fixture(_ name: String) throws -> Data {
     #expect(key.fields.map(\.kind) == [.secret] && key.fields[0].choices.isEmpty)
     let model = try modelForm("out-form-model-model")
     #expect(model.fields[0].choices.filter { $0.detail == "бесплатная" }.count == 2)
-    guard case .ask(9, .form(let template)) = try Wire.decode(line: fixture("out-ask-form-template")) else {
+}
+
+/// One window for the common text and each section's: the list picks the shown one, and what was
+/// typed for the others is kept and sent.
+@MainActor @Test func summaryTextWindowShowsTheChosenSection() throws {
+    guard case .ask(9, .form(let ask)) = try Wire.decode(line: fixture("out-ask-form-template")) else {
         Issue.record("not the summary text window")
         return
     }
-    #expect(template.fields.map(\.kind) == [.text])
-    #expect(template.fields[0].initial == "Меня зовут Гриша.\nТермины: Power BI, SQL.")
+    let form = LiveForm(id: 9, ask: ask)
+    #expect(form.shownFields.map(\.id) == ["section", "text"])
+    #expect(form.values["text"] == "Меня зовут Аня.\nТермины: Power BI, SQL.")
+    form.values["text"] = "Меня зовут Аня."
+    form.values["section"] = "text:Работа"
+    #expect(form.shownFields.map(\.id) == ["section", "text:Работа"])
+    form.values["text:Работа"] = "Термины: MR."
+    #expect(form.nextEvent("submit") == .formEvent(id: 9, rev: 1, op: "submit", values: [
+        "section": "text:Работа", "text": "Меня зовут Аня.", "text:Работа": "Термины: MR.",
+    ]))
 }
 
 /// A model window step from a sample: AskMsg or FormMsg of window 8.

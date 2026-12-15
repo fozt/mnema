@@ -110,10 +110,16 @@ def _cloud_key() -> str | None:
 
 def asr_problem(choice: str, lang: str | None = None) -> str | None:
     """The check before work (before the server claims uploads): only packages and saved keys,
-    no network. A choice of an earlier version is checked as automatic. A Mac recognizes, and
-    finds speech for the cloud, only with mnema-asr of Mnema.app."""
+    no network. A choice of an earlier version is checked as what it works as
+    now. A Mac recognizes, and finds speech for the cloud, only with mnema-asr of Mnema.app."""
     from .core import base
-    from .core.backends import NO_CLOUD_KEY, ONLY_CLOUD, installed_engines, is_cloud, retired
+    from .core.backends import (
+        NO_CLOUD_KEY,
+        installed_engines,
+        is_cloud,
+        language_problem,
+        retired,
+    )
 
     if base.STANDALONE:
         from .core.mac_helper import problem
@@ -126,17 +132,17 @@ def asr_problem(choice: str, lang: str | None = None) -> str | None:
     if "/" in choice:
         return _("Unknown recognition method")
     chosen = [e for e in installed_engines() if choice in ("auto", e.id)]
-    if chosen and not any(e.supports(lang) for e in chosen):
-        return _(ONLY_CLOUD)
+    if chosen and (refused := language_problem(choice, lang)):
+        return str(refused)
     return None if chosen else _(UNAVAILABLE_ASR)
 
 
 def asr_choices() -> list[dict[str, str]]:
     """The server's recognition list (GET /api/node/asr): its local engines and, for whoever has
-    a recognition key, both OpenAI models."""
-    from .core.backends import CLOUD_MODELS
+    a recognition key, OpenAI."""
+    from .core.backends import CLOUD_MODELS, CloudBackend
 
     choices = local_asr_choices()
     if _cloud_key():
-        choices += [{"id": m, "title": "OpenAI · " + m.partition("/")[2]} for m in CLOUD_MODELS]
+        choices += [{"id": m, "title": CloudBackend.title} for m in CLOUD_MODELS]
     return choices

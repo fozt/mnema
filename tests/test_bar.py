@@ -834,7 +834,7 @@ def test_a_model_downloaded_by_a_recording_is_reread_without_asking_the_server(
     state is read again, the server is not asked for its recognition list."""
     import mnema.live.setup as setup_mod
     from mnema.client import MnemaClient
-    from tests.mac_helper_stub import install
+    from tests.mac_helper_stub import ALL, install
 
     helper = install(monkeypatch, tmp_path / "app")
     helper.configure(installed={"parakeet": False, "vad": False})
@@ -847,7 +847,7 @@ def test_a_model_downloaded_by_a_recording_is_reread_without_asking_the_server(
     monkeypatch.setattr(MnemaClient, "asr_choices", lambda self: asked.append("asr") or [])
 
     def recognized(op, src, params, *, runner=None, local=False, on=None):
-        helper.configure(installed={"parakeet": True, "vad": True})  # the first recording
+        helper.configure(installed=dict.fromkeys(ALL, True))  # the first recording
         return {"text": "Итоги.", "segments": [{"start": 0.0, "end": 1.0, "text": "Итоги."}]}
 
     monkeypatch.setattr(setup_mod, "dispatch", recognized)

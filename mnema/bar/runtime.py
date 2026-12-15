@@ -30,6 +30,7 @@ from ..core.base import MediaError
 from ..i18n import _, _n
 from ..library.models import FileName
 from ..live import meta
+from ..live.persist import SUMMARY_TEMPLATE
 from ..live.remarks import SOURCE_NAMES
 from ..live.setup import FinalizeCancelled
 from ..live.sources import MicUnavailable
@@ -69,6 +70,7 @@ from .sync_controller import SyncController
 
 if TYPE_CHECKING:
     from ..connection import Connection
+    from ..core import mac_helper
     from ..live.remarks import Remark
 
 logger = logging.getLogger(__name__)
@@ -635,7 +637,8 @@ class BarRuntime:
         return thread
 
     def _read_local_model(self) -> None:
-        """What mnema-asr says of its model (no network); kept as is while it downloads."""
+        """What mnema-asr says of the chosen engine's models (no network); kept as is while
+        they download."""
         from ..core import mac_helper
 
         found = None
@@ -645,17 +648,24 @@ class BarRuntime:
             except MediaError:
                 logger.info("mnema-asr did not list its models", exc_info=True)
             else:
-                found = next((m for m in listed if m.id == mac_helper.RECOGNIZER), None)
+                found = self._wanted_models(listed)
         with self._lock:
             current = self._local_model
             if current is not None and current.downloading:
                 return
-            error = current.error if current is not None and found and not found.installed else ""
+            error = current.error if current is not None and found else ""
             self._local_model = (
                 None
                 if found is None
-                else LocalModel(size=found.size, installed=found.installed, error=error)
+                else LocalModel(size=sum(m.size for m in found), installed=not found, error=error)
             )
+
+    def _wanted_models(self, listed: list[mac_helper.Model]) -> list[mac_helper.Model]:
+        """Models the chosen engine works with on this Mac that are not downloaded yet."""
+        from ..core import mac_helper
+
+        wanted = mac_helper.needed(asr_at(self.prefs.asr, Recognition.MAC))
+        return [m for m in listed if m.id in wanted and not m.installed]
 
     def _reread_local_model(self) -> None:
         """Only the model's state, in the background: the recognition list did not change."""
@@ -701,7 +711,7 @@ class BarRuntime:
                 return
             error = ""
             try:
-                mac_helper.download(mac_helper.RECOGNIZER, on=step)
+                mac_helper.download_all(self._wanted_models(mac_helper.models()), on=step)
             except MediaError as e:
                 logger.warning("the recognition model was not downloaded: %s", e)
                 error = str(e)
@@ -1077,8 +1087,8 @@ class BarRuntime:
         elif key == "model_setup" and idle and _base.STANDALONE:  # on the server or this Mac
             server = self.summary_connection()
             self._form(ModelFlow(server, current=self.server_model) if server else ModelFlow())
-        elif key == TEMPLATE_KEY or key.startswith(f"{TEMPLATE_KEY}:"):
-            self._summary_template(key.partition(":")[2])
+        elif key == TEMPLATE_KEY:
+            self._summary_template()
         elif key == "asr_key_setup" and idle and _base.STANDALONE:
             self._form(KeyFlow("asr", self.summary_connection()))
         elif key == "deepl_setup" and idle and _base.STANDALONE and self.server is not None:
@@ -1166,6 +1176,11 @@ class BarRuntime:
                 )
         elif key.startswith("asr:") and idle:
             self.prefs.asr = key.removeprefix("asr:")
+            if self._place() == Recognition.MAC:
+                with self._lock:
+                    if self._local_model is not None and not self._local_model.downloading:
+                        self._local_model = None  # another engine, other models
+                self._download_local_model()
         elif key.startswith("recognition:") and idle:
             if not self._set_recognition(key.removeprefix("recognition:")):
                 return
@@ -1783,23 +1798,20 @@ class BarRuntime:
         updates.append(self._platform.open_form(first, on_event))
         opened.set()
 
-    def _summary_template(self, section: str) -> None:
-        """ "About me and terms…": the Mac edits the text in a window; Linux opens the file in the
-        text editor, creating it first. A section that is not one of the library's is ignored."""
-        root = library_root()
-        if section and section not in self.record_sections():
-            return
-        flow = TemplateFlow(root, section)
+    def _summary_template(self) -> None:
+        """ "About me and terms": the Mac edits the texts of the library and its sections in one
+        window; Linux opens the common file in the text editor, creating it first."""
         if _base.STANDALONE:
-            self._form(flow)
+            self._form(TemplateFlow(library_root(), self.record_sections()))
             return
+        path = library_root() / SUMMARY_TEMPLATE
         try:
-            flow.path.touch(exist_ok=True)
+            path.touch(exist_ok=True)
         except OSError as e:
             self.state.error = _error_text(e)
             self._on_change()
             return
-        self._platform.open(flow.path)
+        self._platform.open(path)
 
     def _form_saved(self, flow: Flow) -> None:
         """The window saved. A model or a key — the settings rows are reread, from the server

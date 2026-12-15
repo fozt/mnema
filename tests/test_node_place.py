@@ -205,7 +205,7 @@ def test_cloud_recognition_without_a_key_says_so_in_the_remark(monkeypatch, tmp_
     with _at(here):
         result, _ = setup.recover_session(
             tmp_path,
-            setup.LiveConfig(asr="openai/gpt-4o-transcribe", summary=False, mix_audio=False),
+            setup.LiveConfig(asr="openai/gpt-transcribe", summary=False, mix_audio=False),
             retitle=False,
         )
     [notice] = [r for r in result.remarks if r.step is Step.ASR]
@@ -239,7 +239,7 @@ def test_a_mac_without_mnema_app_processes_on_the_connected_server(tmp_path, mon
     assert resolve_runner(None, local=True) is None
 
 
-@pytest.mark.parametrize("backend", ["auto", "parakeet", "openai/gpt-4o-transcribe"])
+@pytest.mark.parametrize("backend", ["auto", "parakeet", "openai/gpt-transcribe"])
 def test_a_mac_without_mnema_app_or_a_server_asks_for_one(tmp_path, monkeypatch, backend):
     """Neither the app's mnema-asr nor a server: the command and the check before work say what
     to do, not which Python extra to install."""

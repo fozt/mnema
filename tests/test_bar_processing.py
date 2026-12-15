@@ -416,9 +416,9 @@ def test_linux_without_server_texts_are_english_in_english(monkeypatch, home) ->
 
 @pytest.mark.parametrize("place", ["cloud", "mac"])
 def test_cloud_recognition_with_a_server_goes_to_the_server(monkeypatch, home, place) -> None:
-    """In the cloud with a connected server: the server recognizes with the chosen cloud model;
-    On this Mac a cloud model saved earlier works as Automatic here, and only the summary goes to
-    the server."""
+    """In the cloud with a connected server: the server recognizes with the cloud model, whatever
+    model an earlier version saved; On this Mac a cloud model saved earlier works as Automatic
+    here, and only the summary goes to the server."""
     captured: dict = {}
     _patch_record(monkeypatch, home, captured)
     jobs: list[dict] = []
@@ -434,8 +434,8 @@ def test_cloud_recognition_with_a_server_goes_to_the_server(monkeypatch, home, p
         return httpx.Response(200, json={"status": "error", "error": "Нет ключа OpenAI"})
 
     _server(monkeypatch, server)
-    model = "openai/gpt-4o-mini-transcribe"
-    saved = {"recognition": place, "asr": model}
+    model = "openai/gpt-transcribe"
+    saved = {"recognition": place, "asr": "openai/gpt-4o-mini-transcribe"}
     (home / "bar.json").write_text(json.dumps(saved), encoding="utf-8")
     rt = BarRuntime(platform=_App(), prefs_file=home / "bar.json")
     assert rt.prefs.asr == (model if place == "cloud" else "auto")

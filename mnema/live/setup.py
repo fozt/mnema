@@ -565,15 +565,14 @@ def _refine_track(
     language is decided before recognition (None: the engine finds it). The speaker is the
     track label.
     """
-    from ..core.backends import OnlyCloud, ParakeetBackend, engine, retired
+    from ..core.backends import engine, language_problem, retired
 
     choice = retired(prepared.config.asr)
     params: dict[str, Any] = {"lang": lang} if lang else {}
-    chosen = engine(choice)
-    if chosen is not None:
+    if engine(choice) is not None:
         params["backend"] = choice
-    if not (chosen or ParakeetBackend).supports(lang):  # automatic is Parakeet
-        raise OnlyCloud
+    if refused := language_problem(choice, lang):
+        raise refused
     # the cloud too: an engine run here with this machine's (on a server, the user's) key
     result = dispatch("transcribe", wav, params, runner=None, local=True, on=on)
     tr = Transcript.model_validate(result)
@@ -675,9 +674,8 @@ def _refine_tracks(
     if not candidates:
         on_asr(1.0, "")
         return refined, warnings, languages, None
-    # A chosen language applies to every track: the cloud is told it, Parakeet recognizes
-    # without a hint and only cleans the replies by it. "Automatic" is not detected up front:
-    # Parakeet names the language from the text, the cloud detects it itself.
+    # A chosen language applies to every track: it picks the engine under automatic choice and
+    # cleans the replies; the cloud is told it. Without one each track names its own.
     chosen = prepared.config.lang or None
     langs = {track.label: chosen for track, _wav in candidates}
     if on_lang is not None and chosen:

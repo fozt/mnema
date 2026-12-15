@@ -59,8 +59,8 @@
         "enabled": true
       },
       {
-        "key": "openai/gpt-4o-transcribe",
-        "title": "OpenAI · gpt-4o-transcribe",
+        "key": "openai/gpt-transcribe",
+        "title": "OpenAI",
         "detail": "",
         "checked": false,
         "enabled": true

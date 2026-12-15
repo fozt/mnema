@@ -27,8 +27,8 @@ release (below), there is no install from the sources. The `mnema` command from 
 
 Recognition from the sources: on the server and Linux it is Parakeet Ultra on ONNX Runtime
 (`uv sync --extra parakeet`); the files (about 910 MB) are downloaded into
-`$XDG_CACHE_HOME/mnema/<repository>/<revision>` on the first job, or give a folder that already
-has them in `MNEMA_PARAKEET_ONNX_DIR`. On a Mac recognition is `mnema-asr`, built below; point
+`$XDG_CACHE_HOME/mnema/<model>/<hash of the pins>` on the first job, or give a folder that already
+has them in `MNEMA_PARAKEET_ONNX_DIR` (`MNEMA_GIGAAM_ONNX_DIR` for GigaAM, about 255 MB). On a Mac recognition is `mnema-asr`, built below; point
 `MNEMA_ASR` at it and Python calls it exactly as the app does.
 
 On Linux the tray app needs `libgirepository1.0-dev libcairo2-dev pkg-config python3-dev` from apt
@@ -184,14 +184,16 @@ the server give the same text up to the models' numerics.
 - **Server and Linux**: `OnnxParakeet` in `mnema/core/parakeet.py`: features on numpy, an encoder
   session and a `decoder_joint` session of ONNX Runtime, the greedy TDT decoding in Python. The
   files are pinned by repository, revision and sha256 (`ONNX_FILES`), downloaded into
-  `$XDG_CACHE_HOME/mnema/<repository>/<revision>` and checked before they are used. Pauses are
-  silero VAD on ONNX, `mnema/core/vad.py`, whose model is in the package.
+  `$XDG_CACHE_HOME/mnema/<model>/<hash of the pins>` and checked before they are used
+  (`mnema/core/weights.py`). Pauses are silero VAD on ONNX, `mnema/core/vad.py`, whose model is in
+  the package. `OnnxGigaam` in `mnema/core/gigaam.py` (Russian and English) works the same way on
+  three sessions: encoder, RNN-T decoder and joint.
   `scripts/export_parakeet_onnx.py` is a one-off export from NeMo (in a throwaway environment, not
   a dependency) that made the reference for the numpy features and the ONNX contract.
-- **Cloud**: the choices are `CLOUD_MODELS` (`openai/gpt-4o-transcribe`,
-  `openai/gpt-4o-mini-transcribe`), told by `is_cloud`. It takes the pauses from the machine's
-  recognizer (`speech`), recognizes every utterance in one request with the previous text as the
-  prompt, and needs the user's recognition key, which travels to the worker process with the job.
+- **Cloud**: the one choice is `openai/gpt-transcribe` (`CLOUD_MODELS`), told by `is_cloud`;
+  `backends.retired` turns saved choices of OpenAI's earlier models into it. It takes the pauses
+  from the machine's recognizer (`speech`), sends every window of speech as one request, and needs
+  the user's recognition key, which travels to the worker process with the job.
 - A language Parakeet does not know is refused with `OnlyCloud`; audio never goes to the cloud by
   itself.
 

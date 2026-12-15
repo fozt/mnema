@@ -10,32 +10,22 @@ The module imports without numpy and onnxruntime: heavy work happens inside func
 
 from __future__ import annotations
 
-import errno
-import fcntl
-import hashlib
-import logging
 import re
-import shutil
 import threading
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from ..i18n import _
-from . import vad
+from . import vad, weights
 from .asr_engine import Word, group_speech, read_wav
-from .base import MediaError, Progress, cache_home, noop
+from .base import Progress, noop
 from .models import Segment
-
-logger = logging.getLogger(__name__)
+from .weights import DOWNLOAD_FAILED as DOWNLOAD_FAILED
+from .weights import DOWNLOADING as DOWNLOADING
+from .weights import NO_SPACE as NO_SPACE
+from .weights import OnnxFile
 
 MODEL = "parakeet-ultra"
-
-
-class OnnxFile(NamedTuple):
-    repo: str
-    revision: str
-    sha256: str
-
 
 # Public exports of Ultra (CC-BY-4.0), pinned by revision and sha256; the code does not depend on
 # the file names. Encoder int8 (MatMul only) is not worse than fp32 on FLEURS and Golos; the int8
@@ -236,6 +226,11 @@ def _fits(letters: list[str], alphabet: frozenset[str], marks: str) -> bool:
     return stray <= len(letters) * _STRAY_SHARE <= marked
 
 
+def only_russian(letters: list[str]) -> bool:
+    """Cyrillic with no letter another language would need: "ъ" is everyday only in Bulgarian."""
+    return bool(letters) and all(c in _RU_LETTERS and c != "ъ" for c in letters)
+
+
 def sure_lang(text: str) -> str | None:
     """The language only when the text leaves no doubt, for a hint that forces it on the speech:
     guess_lang's script alone also fits Bulgarian, Kazakh or Italian."""
@@ -275,115 +270,44 @@ def tidy(segments: list[Segment], lang: str | None) -> list[Segment]:
 
 def available() -> bool:
     """Whether everything Parakeet needs is installed (without importing modules or weights)."""
-    import importlib.util
-
-    return all(
-        importlib.util.find_spec(m) is not None for m in ("onnxruntime", "numpy", "huggingface_hub")
-    )
+    return weights.installed()
 
 
-DOWNLOAD_FAILED = "Could not download the recognition model. Check the connection and try again"
-NO_SPACE = "Not enough disk space for the recognition model"
-DOWNLOADING = "Downloading the recognition model, only the first time…"
+def _given() -> Path | None:
+    from .settings import RuntimeSettings
+
+    return RuntimeSettings().parakeet_onnx_dir
 
 
 def model_dir(on: Progress = noop) -> Path:
-    """The folder with ONNX_FILES: MNEMA_PARAKEET_ONNX_DIR as is, otherwise the pinned revision
-    in the cache (downloaded once, ~910 MB). A file gets there only after its sha256 matched:
-    the download lands next to it first, so one cut short or never checked is not taken."""
-    from .settings import RuntimeSettings
-
-    given = RuntimeSettings().parakeet_onnx_dir
-    if given is not None:
-        folder = given.expanduser()
-        for name in ONNX_FILES:
-            if not (folder / name).is_file():
-                raise MediaError(_("No {name} in {folder}", name=name, folder=folder))
-        return folder
-    folder = _cached()
-    if all((folder / name).is_file() for name in ONNX_FILES):
-        return folder
-    on(None, _(DOWNLOADING))
-    try:
-        _fetch(folder)
-    except OSError as e:  # the cache: no space, read-only, another owner after a reinstall
-        logger.warning("could not place the recognition model in %s: %s", folder, e)
-        raise MediaError(_(NO_SPACE) if e.errno == errno.ENOSPC else _(DOWNLOAD_FAILED)) from e
-    return folder
-
-
-def _fetch(folder: Path) -> None:
-    staging = folder.with_name(f".{folder.name}.partial")
-    staging.mkdir(parents=True, exist_ok=True)
-    with (staging.parent / f".{folder.name}.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)  # one download at a time: jobs of the server, the Mac
-        for name in ONNX_FILES:
-            if (folder / name).is_file():  # checked earlier, maybe by another job
-                continue
-            path = _download(name, staging)
-            if _sha256(path) != ONNX_FILES[name].sha256:
-                path.unlink(missing_ok=True)
-                raise MediaError(_("The recognition model did not download correctly. Try again"))
-            folder.mkdir(parents=True, exist_ok=True)
-            path.replace(folder / name)
-        shutil.rmtree(staging, ignore_errors=True)
-
-
-def _cached() -> Path:
-    """The cache folder of exactly these pins: another file or revision is another folder."""
-    pins = "".join(f"{name} {f.repo} {f.revision} {f.sha256}\n" for name, f in ONNX_FILES.items())
-    return cache_home() / "mnema" / MODEL / hashlib.sha256(pins.encode()).hexdigest()[:16]
+    """The folder with ONNX_FILES: MNEMA_PARAKEET_ONNX_DIR as is, otherwise the pinned files in
+    the cache (downloaded once, ~910 MB)."""
+    return weights.ensure(MODEL, ONNX_FILES, _given(), on)
 
 
 def downloaded() -> bool:
-    """Whether model_dir() goes without a download: a given folder (model_dir checks it) or
-    the pinned revision already in the cache."""
-    from .settings import RuntimeSettings
-
-    if RuntimeSettings().parakeet_onnx_dir is not None:
-        return True
-    return all((_cached() / name).is_file() for name in ONNX_FILES)
-
-
-def _download(name: str, staging: Path) -> Path:
-    """One file of the pinned revision into staging (huggingface_hub: proxy, token, resuming);
-    the network, HTTP and offline mode refuse in the user's words."""
-    try:
-        import httpx
-        import huggingface_hub
-        from huggingface_hub.errors import EntryNotFoundError
-    except ImportError as e:
-        logger.warning("huggingface_hub is missing")
-        raise MediaError(_("Mnema is not fully installed. Reinstall it")) from e
-    try:
-        return Path(
-            huggingface_hub.hf_hub_download(
-                ONNX_FILES[name].repo, name, revision=ONNX_FILES[name].revision, local_dir=staging
-            )
-        )
-    except (OSError, EntryNotFoundError, httpx.HTTPError) as e:
-        logger.warning("could not download %s of %s: %s", name, ONNX_FILES[name].repo, e)
-        no_space = isinstance(e, OSError) and e.errno == errno.ENOSPC
-        raise MediaError(_(NO_SPACE) if no_space else _(DOWNLOAD_FAILED)) from e
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        while block := f.read(1 << 20):
-            digest.update(block)
-    return digest.hexdigest()
+    """Whether model_dir() goes without a download."""
+    return weights.downloaded(MODEL, ONNX_FILES, _given())
 
 
 # ─────────────────────────────────────────── model
 
 
-def _options(ort: Any, threads: int) -> Any:
+def session_options(ort: Any, threads: int) -> Any:
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     return options
+
+
+def read_vocab(path: Path) -> list[str]:
+    """The "piece id" lines of an export's vocabulary → pieces by id."""
+    pieces: dict[int, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        piece, _sep, index = line.rpartition(" ")
+        pieces[int(index)] = piece
+    return [pieces[i] for i in range(len(pieces))]
 
 
 class OnnxModel:
@@ -394,16 +318,12 @@ class OnnxModel:
 
         cpu = ["CPUExecutionProvider"]
         self.encoder: Any = ort.InferenceSession(
-            str(folder / ENCODER), _options(ort, threads), providers=cpu
+            str(folder / ENCODER), session_options(ort, threads), providers=cpu
         )
         self.decoder: Any = ort.InferenceSession(
-            str(folder / DECODER), _options(ort, 1), providers=cpu
+            str(folder / DECODER), session_options(ort, 1), providers=cpu
         )
-        pieces: dict[int, str] = {}
-        for line in (folder / VOCAB).read_text(encoding="utf-8").splitlines():
-            piece, _sep, index = line.rpartition(" ")
-            pieces[int(index)] = piece
-        self.pieces = [pieces[i] for i in range(len(pieces))]
+        self.pieces = read_vocab(folder / VOCAB)
         self.blank = self.pieces.index("<blk>")
 
     def words(self, audio: Any, offset: float = 0.0) -> list[Word]:
@@ -525,6 +445,13 @@ def model(on: Progress = noop) -> OnnxModel:
 
             _MODEL = OnnxModel(folder, _asr_cpu_threads())
         return _MODEL
+
+
+def release() -> None:
+    """Free this process's model; the next call loads it again."""
+    global _MODEL
+    with _LOCK:
+        _MODEL = None
 
 
 class OnnxParakeet:

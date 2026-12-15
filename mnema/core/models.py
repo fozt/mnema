@@ -25,7 +25,7 @@ class Transcript(BaseModel):
     text: str
     segments: list[Segment] = Field(default_factory=list)
     language: str | None = None
-    engine: str | None = None  # recognizing engine (parakeet, a cloud model); None if unknown
+    engine: str | None = None  # recognizing engine (gigaam, a cloud model); None if unknown
 
     @property
     def words(self) -> list[Word]:

@@ -8,6 +8,7 @@ open with a red line and keeps what was typed. The window state never holds secr
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -458,54 +459,85 @@ class KeyFlow:
 
 
 class TemplateFlow:
-    """The summary template of the library (section "") or of one of its sections: who I am and
-    the terms of these calls, the file live.persist.SUMMARY_TEMPLATE. Saving empty text removes
-    the file. No network: the window is never locked."""
+    """The summary templates of the library and of its sections in one window: who I am and the
+    terms of the calls, the files live.persist.SUMMARY_TEMPLATE. A list picks whose text is shown;
+    saving writes every changed one, and an emptied one is removed. No network: the window is
+    never locked."""
 
     checks = False
 
-    def __init__(self, root: Path, section: str = "") -> None:
+    def __init__(self, root: Path, sections: Sequence[str] = ()) -> None:
         self.closed = False
         self.saved = False
-        self._section = section
-        self.path = (root / section if section else root) / SUMMARY_TEMPLATE
+        # field id -> (name in the list, file)
+        self._files = {"text": (_("All recordings"), root / SUMMARY_TEMPLATE)}
+        for name in sections:
+            self._files[f"text:{name}"] = (name, root / name / SUMMARY_TEMPLATE)
+        self._was: dict[str, str] = {}
 
-    def _form(self, text: str, error: str = "") -> FormAsk:
-        if self._section:
-            title = _("About me and terms: {section}", section=self._section)
-            message = _("For this section's recordings, on top of the common text.")
-        else:
-            title = _("About me and terms")
-            message = _(
-                "The model reads this with every transcript: by your name it knows your tasks, "
-                "by the terms it fixes recognition errors."
-            )
-        field = FormField(
-            id="text",
-            label=_("Text"),
-            kind=FormFieldKind.TEXT,
-            placeholder=_("My name is Anna, I am a team lead. Terms: Power BI, SQL, MR."),
-            value=text,
+    def _form(self, texts: dict[str, str], error: str = "") -> FormAsk:
+        several = len(self._files) > 1
+        message = _(
+            "The model reads this with every transcript: by your name it knows your tasks, "
+            "by the terms it fixes recognition errors."
         )
-        return FormAsk(title=title, message=message, fields=[field], error=error)
+        fields = []
+        if several:
+            message += " " + _("A section's text is added to the common one.")
+            choices = [
+                Choice(key=id, title=name, checked=id == "text")
+                for id, (name, _path) in self._files.items()
+            ]
+            fields.append(
+                FormField(id="section", label=_("For"), kind=FormFieldKind.CHOICE, choices=choices)
+            )
+        for id in self._files:
+            common = id == "text"
+            fields.append(
+                FormField(
+                    id=id,
+                    label=_("Text"),
+                    kind=FormFieldKind.TEXT,
+                    placeholder=_("My name is Anna, I am a team lead. Terms: Power BI, SQL, MR.")
+                    if common
+                    else _("Names of colleagues and terms of the project"),
+                    value=texts[id],
+                    shown_by="section" if several else "",
+                )
+            )
+        return FormAsk(title=_("About me and terms"), message=message, fields=fields, error=error)
 
     def ask(self) -> FormAsk:
-        try:
-            text = self.path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            text = ""
-        return self._form(text)
+        for id, (_name, path) in self._files.items():
+            try:
+                self._was[id] = path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                self._was[id] = ""
+        return self._form(self._was)
 
     def submit(self, values: dict[str, str], *, force: bool) -> FormAsk | None:
-        text = values.get("text", "").strip()
-        if len(text) > TEMPLATE_LIMIT:
-            return self._form(text, _("Too long: at most {limit} characters", limit=TEMPLATE_LIMIT))
-        try:
-            if text:
-                self.path.write_text(text + "\n", encoding="utf-8")
-            else:
-                self.path.unlink(missing_ok=True)
-        except OSError as e:
-            return self._form(text, _("Could not save: {error}", error=e.strerror or e))
+        texts = self._was | {id: values[id] for id in self._files if id in values}
+        changed = {
+            id: text.strip() for id, text in texts.items() if text.strip() != self._was[id].strip()
+        }
+        for id, text in changed.items():
+            if len(text) > TEMPLATE_LIMIT:
+                error = _("Too long: at most {limit} characters", limit=TEMPLATE_LIMIT)
+                return self._form(texts, self._named(id, error))
+        for id, text in changed.items():
+            path = self._files[id][1]
+            try:
+                if text:
+                    path.write_text(text + "\n", encoding="utf-8")
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError as e:
+                error = _("Could not save: {error}", error=e.strerror or e)
+                return self._form(texts, self._named(id, error))
+            self._was[id] = text
         self.saved = True
         return None
+
+    def _named(self, id: str, error: str) -> str:
+        """The error with whose text it is about, when the window holds several."""
+        return f"{self._files[id][0]}. {error}" if len(self._files) > 1 else error

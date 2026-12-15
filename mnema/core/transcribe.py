@@ -10,7 +10,6 @@ from .backends import (
     AUTO,
     CloudBackend,
     NoCloudKey,
-    ParakeetBackend,
     engine,
     is_cloud,
     not_installed,
@@ -52,9 +51,8 @@ def transcribe(
         found = engine(backend)
         title = found.title if found is not None else backend
         raise MediaError(not_installed(title))
-    if base.STANDALONE and isinstance(
-        select_backend(backend, model=model, lang=lang), ParakeetBackend
-    ):
+    if base.STANDALONE and not is_cloud(backend):
+        select_backend(backend, model=model, lang=lang)  # refuses before the audio is read
         # mnema-asr is the recognition process: no Python child in between
         return _transcribe(src, backend=backend, model=model, lang=lang, on=on)
     return Transcript.model_validate(run("transcribe", payload, on=on))
@@ -71,9 +69,9 @@ def _transcribe(
 ) -> Transcript:
     """Worker body: pick the engine and recognize.
 
-    A given language only cleans Parakeet's replies and is told to the cloud. Without one,
-    nothing is detected up front: Parakeet names the language from the text, the cloud detects
-    it itself and tells short windows the one the longer ones leave no doubt about.
+    A given language picks the local engine under automatic choice, cleans the replies and is
+    told to Cohere and the cloud. Without one Parakeet names it from a sample, and the cloud
+    detects it itself and tells short windows the one the longer ones leave no doubt about.
     """
     info = probe(src)
     if not info.has_audio:
@@ -82,5 +80,5 @@ def _transcribe(
     if isinstance(be, CloudBackend):
         be.key = key
     tr = be.run(src, lang=lang, total_duration=info.duration, on=on)
-    tr.engine = be.name
+    tr.engine = tr.engine or be.name
     return tr

@@ -421,9 +421,12 @@ def _execute(operation: str, payload: dict, on: Progress) -> Any:
 
             value = _transcribe(Path(payload.pop("src")), **payload, on=on)
         elif operation == "preload":
-            from .parakeet import model
+            from . import gigaam, parakeet
 
-            model()
+            # both stay loaded: a short job without a language needs Parakeet to name it
+            parakeet.model()
+            if gigaam.downloaded():
+                gigaam.model()
             value = None
         else:
             raise MediaError(

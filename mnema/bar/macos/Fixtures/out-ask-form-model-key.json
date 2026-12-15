@@ -12,7 +12,8 @@
         "kind": "secret",
         "placeholder": "Оставить …a1B2",
         "choices": [],
-        "value": ""
+        "value": "",
+        "shown_by": ""
       }
     ],
     "rev": 0,

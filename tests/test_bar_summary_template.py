@@ -1,5 +1,5 @@
-""" "About me and terms…" in the app settings: the library's and each section's summary template
-(live.persist.SUMMARY_TEMPLATE) is edited in a window on the Mac and opened as a file on Linux;
+""" "About me and terms" in the app settings: the summary templates of the library and its sections
+(live.persist.SUMMARY_TEMPLATE) are edited in one window on the Mac; Linux opens the common file;
 what is saved reaches the summary as the hint."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from mnema.bar.forms import FormEvent
-from mnema.bar.protocol import FieldKind, FormAsk, FormFieldKind, FormOp
+from mnema.bar.protocol import FormAsk, FormFieldKind, FormOp
 from mnema.bar.runtime import BarRuntime
 from mnema.bar.settings_model import settings_model
 from mnema.core import base
@@ -31,8 +31,8 @@ class _App:
         self.shown.append(ask)
         return self.shown.append
 
-    def submit(self, text: str) -> FormAsk | None:
-        self.on_event(FormEvent(op=FormOp.SUBMIT, values={"text": text}, rev=1))
+    def submit(self, values: dict[str, str]) -> FormAsk | None:
+        self.on_event(FormEvent(op=FormOp.SUBMIT, values=values, rev=1))
         return self.shown[-1]
 
     def open(self, path: Path) -> None:
@@ -56,61 +56,79 @@ def _runtime(tmp_path: Path, *, mac: bool, monkeypatch) -> tuple[BarRuntime, _Ap
     return BarRuntime(platform=app, prefs_file=tmp_path / "bar.json"), app
 
 
-def test_settings_offer_the_common_text_and_each_section(library, monkeypatch, tmp_path):
+def _texts(ask: FormAsk | None) -> dict[str, str]:
+    assert ask is not None
+    return {f.id: f.value for f in ask.fields if f.kind == FormFieldKind.TEXT}
+
+
+def test_settings_have_one_row_however_many_sections(library, monkeypatch, tmp_path) -> None:
+    for n in range(10):
+        (library / f"Раздел {n}" / "2026-12-14_Дейли").mkdir(parents=True)
     rt, _app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
-    model = settings_model(rt.prefs, rt.menu_env(), sections=rt.record_sections())
-    buttons = {
-        f.key: f.title
-        for f in model.tabs[0].sections[1].fields
-        if f.kind == FieldKind.BUTTON and f.key.startswith("summary_template")
-    }
-    assert buttons == {
-        "summary_template": "О себе и термины…",
-        "summary_template:Grass": "О себе и термины: Grass…",
-    }
+    fields = settings_model(rt.prefs, rt.menu_env()).tabs[0].sections[1].fields
+    rows = [(f.title, f.value) for f in fields if (f.key or "").startswith("summary_template")]
+    assert rows == [("О себе и термины", "Изменить…")]
 
 
-def test_mac_window_edits_the_text_the_summary_reads(library, monkeypatch, tmp_path) -> None:
-    (library / ".mnema-summary.md").write_text("Меня зовут Гриша.\n")
+def test_one_window_edits_the_common_text_and_the_section(library, monkeypatch, tmp_path) -> None:
+    (library / ".mnema-summary.md").write_text("Меня зовут Аня.\n")
     rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
     rt.handle("summary_template")
-    [field] = app.shown[0].fields
-    assert (field.kind, field.value) == (FormFieldKind.TEXT, "Меня зовут Гриша.\n")
-    assert app.submit("Меня зовут Гриша.") is None  # saved, the window closes
+    ask = app.shown[0]
+    assert ask is not None
+    choice = ask.fields[0]
+    assert [(c.key, c.title, c.checked) for c in choice.choices] == [
+        ("text", "Все записи", True),
+        ("text:Grass", "Grass", False),
+    ]
+    assert _texts(ask) == {"text": "Меня зовут Аня.\n", "text:Grass": ""}
+    assert {f.shown_by for f in ask.fields[1:]} == {choice.id}
 
-    rt.handle("summary_template:Grass")
-    assert app.shown[-1].fields[0].value == ""
-    assert app.submit("  Термины: Power BI, SQL.  ") is None
-
+    values = {
+        "section": "text:Grass",
+        "text": "Я Аня.",
+        "text:Grass": "  Термины: Power BI, SQL.  ",
+    }
+    assert app.submit(values) is None  # saved, the window closes
     record = library / "Grass" / "2026-12-14_Дейли"
-    assert summary_hint(record, library) == "Меня зовут Гриша.\n\nТермины: Power BI, SQL."
+    assert summary_hint(record, library) == "Я Аня.\n\nТермины: Power BI, SQL."
 
 
-def test_saving_empty_text_removes_it(library, monkeypatch, tmp_path) -> None:
-    (library / ".mnema-summary.md").write_text("Меня зовут Гриша.\n")
+def test_a_library_without_sections_has_just_the_text(monkeypatch, tmp_path) -> None:
+    root = tmp_path / "mnema"
+    root.mkdir()
+    monkeypatch.setenv("MNEMA_LIVE_DIR", str(root))
     rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
     rt.handle("summary_template")
-    assert app.submit("   ") is None
-    assert summary_hint(library / "Запись", library) is None
+    ask = app.shown[0]
+    assert ask is not None
+    assert [(f.id, f.shown_by) for f in ask.fields] == [("text", "")]
 
 
-def test_too_long_text_keeps_the_window_and_the_file(library, monkeypatch, tmp_path) -> None:
+def test_emptied_text_is_removed_and_the_others_stay(library, monkeypatch, tmp_path) -> None:
+    common, section = library / ".mnema-summary.md", library / "Grass" / ".mnema-summary.md"
+    common.write_text("Меня зовут Аня.\n")
+    section.write_text("Термины: SQL.\n")
     rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
     rt.handle("summary_template")
-    shown = app.submit("а" * 4001)
-    assert shown is not None and "4000" in shown.error
-    assert shown.fields[0].value == "а" * 4001  # what was typed stays
-    assert not (library / ".mnema-summary.md").exists()
+    section.write_text("Термины: SQL, MR.\n")  # edited in a text editor meanwhile
+    assert app.submit({"text": "   ", "text:Grass": "Термины: SQL.\n"}) is None
+    assert not common.exists()
+    assert section.read_text() == "Термины: SQL, MR.\n"
+
+
+def test_too_long_text_keeps_the_window_and_the_files(library, monkeypatch, tmp_path) -> None:
+    rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
+    rt.handle("summary_template")
+    typed = {"text": "Меня зовут Аня.", "text:Grass": "а" * 4001}
+    shown = app.submit(typed)
+    assert shown is not None and shown.error.startswith("Grass") and "4000" in shown.error
+    assert _texts(shown) == typed  # what was typed stays
+    assert not list(library.rglob(".mnema-summary.md"))
 
 
 def test_linux_opens_the_file_in_the_text_editor(library, monkeypatch, tmp_path) -> None:
     rt, app = _runtime(tmp_path, mac=False, monkeypatch=monkeypatch)
-    rt.handle("summary_template:Grass")
-    assert app.opened == [library / "Grass" / ".mnema-summary.md"]
+    rt.handle("summary_template")
+    assert app.opened == [library / ".mnema-summary.md"]
     assert app.opened[0].exists() and app.shown == []
-
-
-def test_a_folder_that_is_not_a_section_is_ignored(library, monkeypatch, tmp_path) -> None:
-    rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
-    rt.handle("summary_template:../outside")
-    assert app.shown == [] and not (tmp_path / ".mnema-summary.md").exists()

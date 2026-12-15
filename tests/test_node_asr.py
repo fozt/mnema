@@ -1,5 +1,5 @@
-"""Recognition choices of a node: its installed engines, and both OpenAI models for whoever has a
-recognition key; the check before work needs no network."""
+"""Recognition choices of a node: its installed engines, and OpenAI for whoever has a recognition
+key; the check before work needs no network."""
 
 import importlib.util
 import time
@@ -14,11 +14,13 @@ from mnema.server import create_app
 
 OPENAI_KEY = "sk-proj-node-asr-openai"
 NO_KEY = "Нет ключа OpenAI для распознавания. Задайте его в настройках Mnema на Mac"
-LOCAL = [{"id": "auto", "title": "Автоматически"}, {"id": "parakeet", "title": "Parakeet"}]
-CLOUD = [
-    {"id": "openai/gpt-4o-transcribe", "title": "OpenAI · gpt-4o-transcribe"},
-    {"id": "openai/gpt-4o-mini-transcribe", "title": "OpenAI · gpt-4o-mini-transcribe"},
+LOCAL = [
+    {"id": "auto", "title": "Автоматически"},
+    {"id": "parakeet", "title": "Parakeet"},
+    {"id": "gigaam", "title": "GigaAM"},
 ]
+CLOUD = [{"id": "openai/gpt-transcribe", "title": "OpenAI"}]
+OLD_CLOUD = ["openai/gpt-4o-transcribe", "openai/gpt-4o-mini-transcribe"]
 
 
 @pytest.fixture(autouse=True)
@@ -49,19 +51,19 @@ def _env(*lines: str) -> None:
     path.write_text("".join(f"{line}\n" for line in lines))
 
 
-def test_both_openai_models_are_offered_with_a_recognition_key(tmp_path):
+def test_openai_is_offered_with_a_recognition_key(tmp_path):
     client = TestClient(create_app(tmp_path))
     assert client.get("/api/node/asr").json() == {"choices": LOCAL}
     _env(f"MNEMA_ASR_API_KEY={OPENAI_KEY}")
     assert client.get("/api/node/asr").json() == {"choices": LOCAL + CLOUD}
-    assert node_settings.asr_problem("openai/gpt-4o-mini-transcribe") is None
+    assert node_settings.asr_problem("openai/gpt-transcribe") is None
 
 
 def test_the_summary_model_key_is_not_a_recognition_key():
     """The recognition key is a key of its own: an OpenAI summary model does not lend its key."""
     _env("MNEMA_MODEL=openai/gpt-5", f"MNEMA_API_KEY={OPENAI_KEY}")
     assert node_settings.asr_choices() == LOCAL
-    assert node_settings.asr_problem("openai/gpt-4o-transcribe") == NO_KEY
+    assert node_settings.asr_problem("openai/gpt-transcribe") == NO_KEY
 
 
 def test_preflight_checks_packages_and_the_key():
@@ -80,7 +82,6 @@ def test_preflight_checks_packages_and_the_key():
     "saved",
     [
         "whisper",
-        "gigaam",
         "mlx",
         "whisperx",
         "groq/whisper-large-v3",
@@ -91,12 +92,23 @@ def test_a_choice_of_an_earlier_version_is_checked_as_automatic(saved):
     assert node_settings.asr_problem(saved) is None
 
 
+@pytest.mark.parametrize("saved", OLD_CLOUD)
+def test_an_earlier_cloud_model_is_checked_as_the_cloud(saved):
+    """It still needs the key, and takes the languages only the cloud has."""
+    assert node_settings.asr_problem(saved) == NO_KEY
+    _env(f"MNEMA_ASR_API_KEY={OPENAI_KEY}")
+    assert node_settings.asr_problem(saved, "ja") is None
+
+
 def test_a_language_outside_the_local_engine_is_for_the_cloud_only():
     assert node_settings.asr_problem("auto", "ja") == "Этот язык распознаёт только облако"
     assert node_settings.asr_problem("parakeet", "ja") == "Этот язык распознаёт только облако"
     assert node_settings.asr_problem("auto", "uk") is None
+    assert node_settings.asr_problem("gigaam", "uk") == (
+        "GigaAM не распознаёт этот язык. Выберите другой движок"
+    )
     _env(f"MNEMA_ASR_API_KEY={OPENAI_KEY}")
-    assert node_settings.asr_problem("openai/gpt-4o-transcribe", "ja") is None
+    assert node_settings.asr_problem("openai/gpt-transcribe", "ja") is None
 
 
 def test_uninstalled_engines_are_not_offered(monkeypatch):
@@ -110,7 +122,8 @@ def test_uninstalled_engines_are_not_offered(monkeypatch):
     assert node_settings.asr_problem("auto")
 
 
-def test_a_cloud_job_without_a_key_is_refused_before_the_uploads(tmp_path, monkeypatch):
+@pytest.mark.parametrize("asr", ["openai/gpt-transcribe", *OLD_CLOUD])
+def test_a_cloud_job_without_a_key_is_refused_before_the_uploads(tmp_path, monkeypatch, asr):
     """No recognition key: the job is refused before it claims the uploads, and no other engine
     takes its place."""
     import litellm
@@ -129,7 +142,7 @@ def test_a_cloud_job_without_a_key_is_refused_before_the_uploads(tmp_path, monke
             "params": {
                 "started": "2026-10-23T10:00:00+03:00",
                 "name": "2026-10-23_10-00",
-                "asr": "openai/gpt-4o-transcribe",
+                "asr": asr,
             },
         },
     )
@@ -180,6 +193,16 @@ def test_a_language_parakeet_lacks_is_refused_unless_the_cloud_is_chosen(tmp_pat
     assert response.status_code == 422 and payloads == []
     assert response.json()["detail"] == "Этот язык распознаёт только облако"
     _env(f"MNEMA_ASR_API_KEY={OPENAI_KEY}")
-    cloud = {"lang": "ja", "backend": "openai/gpt-4o-transcribe"}
-    response, [payload] = _transcribe_job(tmp_path, monkeypatch, cloud)
-    assert response.status_code == 200 and payload["backend"] == "openai/gpt-4o-transcribe"
+    for backend in ("openai/gpt-transcribe", *OLD_CLOUD):  # an earlier client's choice too
+        cloud = {"lang": "ja", "backend": backend}
+        response, [payload] = _transcribe_job(tmp_path, monkeypatch, cloud)
+        assert response.status_code == 200 and payload["backend"] == "openai/gpt-transcribe"
+        assert payload["key"] == OPENAI_KEY
+
+
+def test_a_phones_recording_with_an_earlier_cloud_model_goes_to_the_current_one():
+    from mnema.ops import RecordingParams
+
+    sent = {"started": "2026-10-23T10:00:00+03:00", "name": "2026-10-23_10-00"}
+    for asr in OLD_CLOUD:
+        assert RecordingParams(**sent, asr=asr).asr == "openai/gpt-transcribe"

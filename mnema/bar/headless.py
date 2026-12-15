@@ -425,7 +425,6 @@ class Engine:
             self._env,
             hotkey_error=rt.hotkey_error,
             idle=rt.state.phase == Phase.IDLE,
-            sections=self._library.sections,
         )
         panel = panel_model(
             rt.state,
