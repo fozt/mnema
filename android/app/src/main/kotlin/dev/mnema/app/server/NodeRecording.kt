@@ -4,12 +4,15 @@ import dev.mnema.app.i18n.tr
 import dev.mnema.app.model.AUTO_ASR
 import dev.mnema.app.recordings.NAME_MAX_BYTES
 import dev.mnema.app.transcript.RecordingFolder
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class Part(val start: Double, val end: Double)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RecordingParams(
     val started: String,
@@ -26,6 +29,8 @@ data class RecordingParams(
     val retitle: Boolean? = null,
     // a track failed: true — text of the other tracks, false — a failure without files, the previous transcript stays
     val partial: Boolean = false,
+    // only when on: an older server refuses the unknown field
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val speakers: Boolean = false,
 )
 
 @Serializable

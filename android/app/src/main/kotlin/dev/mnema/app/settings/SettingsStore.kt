@@ -89,6 +89,8 @@ data class Settings(
     val recordSection: String = "",
     val updateCheckedAt: Long = 0,
     val playbackSpeed: Float = 1f,
+    // tell speakers apart within a track: sent to the server with each recording
+    val speakers: Boolean = false,
 ) {
     /** Connection string of the active node; no node selected — empty. */
     val connection: String get() = activeEntry()?.connection.orEmpty()
@@ -155,6 +157,7 @@ private object Keys {
     val recordSection = stringPreferencesKey("record_section")
     val updateCheckedAt = longPreferencesKey("update_checked_at")
     val playbackSpeed = floatPreferencesKey("playback_speed")
+    val speakers = booleanPreferencesKey("speakers")
 }
 
 class SettingsStore internal constructor(private val store: DataStore<Preferences>) {
@@ -189,6 +192,7 @@ private fun Preferences.toSettings(): Settings {
         recordSection = this[Keys.recordSection].orEmpty(),
         updateCheckedAt = this[Keys.updateCheckedAt] ?: 0,
         playbackSpeed = this[Keys.playbackSpeed] ?: 1f,
+        speakers = this[Keys.speakers] ?: false,
     )
 }
 
@@ -212,4 +216,5 @@ private fun MutablePreferences.write(settings: Settings) {
     this[Keys.recordSection] = settings.recordSection
     this[Keys.updateCheckedAt] = settings.updateCheckedAt
     this[Keys.playbackSpeed] = settings.playbackSpeed
+    this[Keys.speakers] = settings.speakers
 }

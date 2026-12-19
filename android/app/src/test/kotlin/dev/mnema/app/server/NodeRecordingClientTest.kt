@@ -8,6 +8,7 @@ import dev.mnema.app.sync.resource
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.SocketEffect
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -51,6 +52,16 @@ class NodeRecordingClientTest {
             assertEquals("/api/jobs", sent.target)
             assertEquals("Bearer token", sent.headers["Authorization"])
             assertEquals(request, Json.parseToJsonElement(sent.body!!.utf8()))
+        }
+    }
+
+    /** An older server refuses an unknown field: "speakers" goes only when the setting is on. */
+    @Test fun speakersAreSentOnlyWhenAsked() = withNode { server, client ->
+        for (speakers in listOf(false, true)) {
+            server.enqueue(MockResponse.Builder().body("""{"id":"job"}""").build())
+            client.submitRecording("key", emptyMap(), RecordingParams("start", "name", speakers = speakers))
+            val params = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject.getValue("params").jsonObject
+            assertEquals(if (speakers) JsonPrimitive(true) else null, params["speakers"])
         }
     }
 

@@ -40,6 +40,19 @@ class TranscriptTextTest {
             parseDialog(text))
     }
 
+    @Test fun numberedAndNamedLabelsStartTheirOwnParagraphs() {
+        assertEquals(listOf(DialogLine("system 2", "А", 0.0), DialogLine("Валерий", "Б", 4.0), DialogLine("mic 1", "В", 6.0)),
+            parseDialog("[0:00] system 2: А\n[0:04] Валерий: Б\n[0:06] mic 1: В"))
+    }
+
+    @Test fun onlyAShortLabelWithoutBracketsAfterATimeIsAName() {
+        val long = "а".repeat(41)
+        assertEquals(listOf(DialogLine("", "$long: текст", 1.0), DialogLine("", "[x]: y", 2.0), DialogLine("mic", "Итог: решили")),
+            parseDialog("[0:01] $long: текст\n[0:02] [x]: y\nmic: Итог: решили"))
+        // without a time a label is not a name: the line continues the paragraph
+        assertEquals(listOf(DialogLine("system", "А\nВалерий: Б", 3.0)), parseDialog("[0:03] system: А\nВалерий: Б"))
+    }
+
     @Test fun invalidMinutesMatchTheNodeTimestampContract() {
         val summary = parseSummaryFile("- [60:00] текст\n- [1:60:00] другой\n- [4:65] не время\n- [12:59:59] верный")
         assertEquals(listOf(null, null, null, 46799.0), summary.pointTimes)

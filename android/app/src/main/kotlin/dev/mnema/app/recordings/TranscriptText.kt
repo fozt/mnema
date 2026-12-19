@@ -3,10 +3,13 @@ package dev.mnema.app.recordings
 import dev.mnema.app.model.DialogLine
 import dev.mnema.app.model.Summary
 
-// paragraph label of the desktop with_speakers: a track, or "Спикер ?" / "Speaker ?" for an unlabeled track (fixture transcript-v1)
-private val DIALOG_LABEL = Regex("^(?:\\[([0-9]+:[0-9]{2}(?::[0-9]{2})?)\\]\\s+)?(mic|system|(?:Спикер|Speaker) \\?):(?:\\s(.*))?$")
-private val TIMESTAMP = Regex("^\\[([0-9]+:[0-9]{2}(?::[0-9]{2})?)\\]\\s+(.*)$", RegexOption.DOT_MATCHES_ALL)
-private val TRACKS = setOf("mic", "system")
+private const val STAMP = "\\[([0-9]+:[0-9]{2}(?::[0-9]{2})?)\\]\\s+"
+// paragraph label of the desktop with_speakers: a track, maybe numbered, or "Спикер ?" / "Speaker ?" for an unlabeled track (fixture transcript-v1)
+private val DIALOG_LABEL = Regex("^(?:$STAMP)?(mic|system|(?:mic|system) [1-8]|(?:Спикер|Speaker) \\?):(?:\\s(.*))?$")
+// a speaker's name: only after a time, at most 40 characters, no brackets
+private val NAMED = Regex("^$STAMP([^\\[\\]:\\s](?:[^\\[\\]:]{0,38}[^\\[\\]:\\s])?):(?:\\s(.*))?$")
+private val TIMESTAMP = Regex("^$STAMP(.*)$", RegexOption.DOT_MATCHES_ALL)
+private val UNLABELED = Regex("(?:Спикер|Speaker) \\?")
 private val PARAGRAPH = Regex("\\n\\s*\\n")
 
 private fun seconds(text: String): Double? {
@@ -19,11 +22,11 @@ private fun seconds(text: String): Double? {
 fun parseDialog(text: String): List<DialogLine> {
     val lines = mutableListOf<DialogLine>()
     for (raw in text.lines()) {
-        val label = DIALOG_LABEL.matchEntire(raw)
+        val label = DIALOG_LABEL.matchEntire(raw) ?: NAMED.matchEntire(raw)
         // a timestamped paragraph without a track label starts its own paragraph
         val stamped = if (label == null) TIMESTAMP.matchEntire(raw) else null
         when {
-            label != null -> lines += DialogLine(label.groupValues[2].takeIf { it in TRACKS }.orEmpty(), label.groupValues[3], seconds(label.groupValues[1]))
+            label != null -> lines += DialogLine(label.groupValues[2].takeUnless { UNLABELED.matches(it) }.orEmpty(), label.groupValues[3], seconds(label.groupValues[1]))
             stamped != null -> lines += DialogLine("", stamped.groupValues[2], seconds(stamped.groupValues[1]))
             raw.isBlank() || lines.isEmpty() -> Unit
             else -> lines[lines.lastIndex] = lines.last().let { it.copy(text = it.text + "\n" + raw) }
