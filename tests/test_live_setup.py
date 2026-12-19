@@ -437,6 +437,44 @@ def test_quiet_replies_in_another_script_are_dropped_from_a_russian_track(
     assert ("Okay, so we can skip this." in txt) is (russian < 10)
 
 
+@pytest.mark.parametrize(("amplitude", "kept"), [(100, False), (600, True)])
+def test_a_faint_short_reply_far_below_the_tracks_speech_is_dropped(
+    monkeypatch, tmp_path, amplitude, kept
+) -> None:
+    """A "Да." 35 dB below the microphone's own speech is the other side's voice left after
+    echo cancellation; one 20 dB below is a real quiet "Да." and stays."""
+    import math
+    import wave
+
+    rate = 16000
+    replies = [(float(i), "Я рассказываю про задачу.", 6000) for i in range(10)]
+    replies.append((10.5, "Да.", amplitude))
+    samples = [0] * int(12 * rate)
+    for start, _text, peak in replies:
+        for i in range(int(start * rate), int((start + 0.6) * rate)):
+            samples[i] = int(peak * math.sin(2 * math.pi * 220 * i / rate))
+    _patch_build(monkeypatch, {})
+    _no_llm(monkeypatch)
+    _fake_dispatch(
+        monkeypatch,
+        {
+            "text": " ".join(text for _s, text, _a in replies),
+            "segments": [{"start": s, "end": s + 0.6, "text": text} for s, text, _a in replies],
+            "language": "ru",
+        },
+    )
+    prepared = build_live(LiveConfig(), base=tmp_path / "live-f")
+    path = prepared.writers["mic"].path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        w.writeframes(b"".join(x.to_bytes(2, "little", signed=True) for x in samples))
+
+    result, _full = finalize_live(prepared, _live_tracks(), retitle=False)
+
+    assert ("Да." in result.transcript_txt.read_text(encoding="utf-8")) is kept
+
+
 @pytest.mark.parametrize(
     ("text", "foreign"), [("Let us start the daily.", True), ("Привет всем.", False)]
 )

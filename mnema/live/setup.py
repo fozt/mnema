@@ -550,6 +550,28 @@ def _background(kept: list[tuple[Segment, float | None]]) -> set[int]:
     }
 
 
+# A faint short reply ("Да.", "Угу.") far below the track's own speech: what is left of the other
+# side's voice in the microphone after echo cancellation, which the model hears as a word.
+_FAINT_SHARE = 0.03  # of the track's median speech peak (-30 dB)
+_FAINT_WORDS = 2
+_FAINT_SPEECH_MIN = 10  # longer replies that tell the track's own level
+
+
+def _faint(kept: list[tuple[Segment, float | None]]) -> set[int]:
+    """Indices of the short replies far quieter than the track's own speech."""
+    peaks = sorted(
+        rms for seg, rms in kept if rms is not None and len(seg.text.split()) > _FAINT_WORDS
+    )
+    if len(peaks) < _FAINT_SPEECH_MIN:
+        return set()
+    floor = peaks[len(peaks) // 2] * _FAINT_SHARE
+    return {
+        i
+        for i, (seg, rms) in enumerate(kept)
+        if rms is not None and rms < floor and len(seg.text.split()) <= _FAINT_WORDS
+    }
+
+
 def _refine_track(
     prepared: PreparedLive,
     track: Track,
@@ -594,15 +616,16 @@ def _refine_track(
             continue
         kept.append((seg, rms))
     background = _background(kept)
+    faint = _faint(kept)
     segs = [
         Segment(start=seg.start, end=seg.end, text=seg.text, speaker=track.label)
         for i, (seg, _rms) in enumerate(kept)
-        if i not in background
+        if i not in background and i not in faint
     ]
-    if dropped or background:
+    if dropped or background or faint:
         logger.debug(
-            "offline gate [%s]: silence %d, background in another script %d",
-            track.label, dropped, len(background),
+            "offline gate [%s]: silence %d, background in another script %d, faint %d",
+            track.label, dropped, len(background), len(faint),
         )  # fmt: skip
     if not segs and any(s.text.strip() for s in track.committed):
         raise _NoSpeech(_("all detected speech turned out to be silence"))

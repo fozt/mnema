@@ -267,6 +267,59 @@ def test_with_speakers_breaks_same_track_at_pause(gap: float, separator: str) ->
     )
 
 
+@pytest.mark.parametrize(
+    ("gap", "expected"),
+    [
+        (1.5, "system: Я не нашёл у него вообще в боссе никаких значений."),
+        (3.0, "system: Я не нашёл у него вообще\n\nsystem: в боссе никаких значений."),
+    ],
+)
+def test_pause_in_the_middle_of_a_sentence_breaks_only_when_long(gap: float, expected: str) -> None:
+    tr = Transcript(
+        text="Я не нашёл у него вообще в боссе никаких значений.",
+        segments=[
+            Segment(start=0, end=2, text="Я не нашёл у него вообще", speaker="system"),
+            Segment(start=2 + gap, end=6, text="в боссе никаких значений.", speaker="system"),
+        ],
+    )
+    assert tr.with_speakers() == expected
+
+
+@pytest.mark.parametrize(
+    ("first", "reply", "expected"),
+    [
+        (
+            "Приёмка идёт через",
+            "Да.",
+            "[0:00] system: Приёмка идёт через упаковочный лист.\n\n[0:02] mic: Да.",
+        ),
+        (  # a finished sentence: the reply stays where it was said
+            "Приёмка идёт.",
+            "Да.",
+            "[0:00] system: Приёмка идёт.\n\n[0:02] mic: Да.\n\n[0:02] system: упаковочный лист.",
+        ),
+        (  # a longer reply is a turn of its own
+            "Приёмка идёт через",
+            "Да, я понял тебя.",
+            "[0:00] system: Приёмка идёт через\n\n[0:02] mic: Да, я понял тебя.\n\n"
+            "[0:02] system: упаковочный лист.",
+        ),
+    ],
+)
+def test_a_short_reply_does_not_split_the_other_tracks_sentence(
+    first: str, reply: str, expected: str
+) -> None:
+    tr = Transcript(
+        text="",
+        segments=[
+            Segment(start=0, end=2, text=first, speaker="system"),
+            Segment(start=2.1, end=2.5, text=reply, speaker="mic"),
+            Segment(start=2.6, end=4, text="упаковочный лист.", speaker="system"),
+        ],
+    )
+    assert tr.with_speakers(timed=True) == expected
+
+
 def test_with_speakers_ignores_empty_segments_without_losing_pause() -> None:
     tr = Transcript(
         text="Один. Два.",
