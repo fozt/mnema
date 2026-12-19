@@ -21,6 +21,8 @@ serve several people, each with their own devices, library and model.
 - **One-click call recording** from the macOS menu bar, the Linux top panel or an Android phone.
   Your microphone and the other side of the call are kept as two separate tracks. On a Mac it
   can also record the screen into one `video.mp4` with the sound.
+- **Speakers told apart and named by voice** (optional): each person on a call gets a number
+  or a name in the transcript, and a voice heard before is recognized again.
 - **Local speech recognition**: GigaAM for Russian, Cohere for English, Parakeet for the other
   European languages, picked automatically. It runs on the Neural Engine of your Mac or on the CPU
   of your server. No audio leaves your machines unless you choose cloud recognition (OpenAI).
@@ -253,7 +255,7 @@ a folder named after the call, for example `2026-10-21_Release planning`:
 
 | File | What it is |
 |---|---|
-| `transcript.txt` | The transcript in paragraphs, each with its time and track: `[12:34] mic:` (you) or `system:` (the other side) |
+| `transcript.txt` | The transcript in paragraphs, each with its time and track: `[12:34] mic:` (you) or `system:` (the other side); with *Tell speakers apart*, `system 2:` or a name |
 | `summary.txt` | The gist in one or two sentences, the topics in order with their details and times, then *My tasks and promises*, *Agreed* and *Open questions* |
 | `recording.mp3` | Both tracks mixed together |
 | `mic.wav`, `system.wav` | The original tracks |
@@ -336,6 +338,30 @@ account; the other places keep audio on your machines. It uses a key of its own:
 cloud* and Mnema asks for an OpenAI key (*Set the OpenAI key…*), which is checked and, with a
 server connected, kept there under your name. That key has nothing to do with the summary model.
 A Mac without a server reads it from `MNEMA_ASR_API_KEY` in `~/.config/mnema/.env`.
+
+### Speakers
+
+*Settings → Recording → Processing → Tell speakers apart* (off by default) tells the people on
+one track apart: the transcript says `system 1:`, `system 2:` instead of one `system:`. A
+recording made with the microphone only, such as a call on the speaker without headphones, gets
+`mic 1:`, `mic 2:`. A track with one person keeps its plain label. Up to 8 people per track are
+told apart; with more, two of them may come out as one.
+
+On a Mac that recognizes on its own, turning the setting on downloads the speaker model
+(214 MB), so a recording never waits for a download. If the model is missing, the recording is
+processed without it and its card says so. A server downloads its copy with the first such
+recording. Linux and the phone have the same setting; their recordings are processed by the
+server.
+
+**Names.** Where the call makes a name clear (someone is addressed by name and answers, or
+introduces themselves), the summary model puts the name in place of the number:
+`[5:55] Valery:`. Each speaker also gets a voiceprint, and a voice heard in earlier recordings of
+the same section gets its name back by itself. Voices are matched within a section (a folder in
+`~/mnema`); recordings at the top of the library form their own group. A speaker nobody could name
+keeps the number. Nothing needs labeling by hand.
+
+Voiceprints and names are kept in the recording's `.mnema-meta.json` in your library, so they
+sync with the recordings and are stored nowhere else.
 
 ### Choosing a model
 
@@ -480,11 +506,14 @@ print(result.text)
   On a shared server that is the provider each person chose, with their key.
 - **Sync** carries texts only: `transcript.txt`, `summary.txt` and processing history, plus
   renames, moves and deletions.
+- **Voiceprints** of the people you talk to stay in the recordings' `.mnema-meta.json` in your
+  library and sync with it; they never go to the model provider.
 - **Screen video** is assembled and kept on the Mac that recorded it.
 - **The OpenAI-compatible API** keeps nothing: the audio and the text are deleted once the answer
   goes out.
-- **Speech models** are downloaded once from Hugging Face, on the Mac at the first use, on the
-  server with the first job; recognition itself works offline.
+- **Speech models** are downloaded once from Hugging Face, on the Mac at the first use (the
+  speaker model when its setting is turned on), on the server with the first job; recognition
+  itself works offline.
 - **Cloud recognition** sends the audio to OpenAI and is off unless a person chooses *In the
   cloud*; it is paid on their OpenAI account.
 - **On a shared server** people's recordings, jobs and keys are separate from each other, but
@@ -509,9 +538,10 @@ print(result.text)
 
 ## Speech models
 
-Mnema recognizes speech with **GigaAM-v4**, **Cohere Transcribe 2.0 nano** and **Parakeet Ultra**
-and finds pauses with silero VAD. The weights are not part of the app or the repository: they are
-downloaded on first use. The models have their own licenses.
+Mnema recognizes speech with **GigaAM-v4**, **Cohere Transcribe 2.0 nano** and **Parakeet Ultra**,
+finds pauses with silero VAD, tells speakers apart with **Nemotron-3 Diarization** and takes
+voiceprints with **WeSpeaker ResNet34**. The weights are not part of the app or the repository:
+they are downloaded on first use. The models have their own licenses.
 
 - [GigaAM-v4](https://huggingface.co/ai-sage/GigaAM-v4) by SaluteDevices (MIT). On the Mac, the
   CoreML conversion
@@ -536,11 +566,26 @@ downloaded on first use. The models have their own licenses.
   (the decoder), both CC-BY-4.0.
 - [silero VAD](https://github.com/snakers4/silero-vad) by the Silero team (MIT); its ONNX model
   is inside Mnema.
+- [Nemotron-3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) by NVIDIA
+  ([OpenMDW-1.1](https://openmdw.ai/license/1-1/)). On the Mac, the CoreML conversion
+  [FluidInference/nemotron-3-diarization-coreml](https://huggingface.co/FluidInference/nemotron-3-diarization-coreml);
+  on the server and Linux, the ONNX export
+  [onnx-community/Nemotron-3-Diarization-ONNX](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX),
+  both OpenMDW-1.1.
+- [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34 speaker embedding (CC-BY-4.0). On
+  the Mac, the FBank and Embedding models of
+  [FluidInference/speaker-diarization-coreml](https://huggingface.co/FluidInference/speaker-diarization-coreml),
+  modified CoreML conversions by Fluid Inference of the embedding in
+  [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)
+  by pyannote (CC-BY-4.0; the repository also credits BUT Speech@FIT). On the server and Linux,
+  WeSpeaker's ONNX export
+  [Wespeaker/wespeaker-voxceleb-resnet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM)
+  (CC-BY-4.0).
 
 CC-BY-4.0 is at
 [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). Mnema uses
 the conversions as their authors published them; every file is pinned to a revision, and the files
-of the server and of GigaAM also to a checksum.
+of the server, of GigaAM and of the speaker models also to a checksum.
 
 ## Development
 
