@@ -408,7 +408,7 @@ _PART_OTHER = (
 
 
 _NUMBERED_RULE = (
-    " Метки с номером («{other} 1», «{other} 2») — разные люди этого звонка: не своди их в одного "
+    " Метки с номером («{examples}») — разные люди этого звонка: не своди их в одного "
     "и не путай. Называй человека по имени только если к человеку с этой меткой обращаются по "
     "имени и он отвечает, или он сам представился; иначе — «{other} N». Тех, кто в тексте уже "
     "назван именем, считай этими людьми."
@@ -429,6 +429,22 @@ _PART_NUMBERED = (
     " Имён людям с метками с номером не давай: оставляй метку как есть, имена выберет итог."
 )
 _LABEL = re.compile(rf"^({STAMP} )?(mic|system)(?: ([1-8]))?:", flags=re.M)
+
+
+def _numbered_prefix(back: dict[str, str]) -> str:
+    """Label prefix of numbered speakers for prompt examples: the system one if any, else mic."""
+    shown = next((k for k, v in back.items() if v.startswith("system")), next(iter(back)))
+    return shown.rsplit(" ", 1)[0]
+
+
+def _numbered_examples(back: dict[str, str]) -> str:
+    """Two example labels as shown in the text, e.g. 'Собеседник 1», «Собеседник 2'."""
+    prefixes = {k.rsplit(" ", 1)[0] for k in back}
+    first = _numbered_prefix(back)
+    if len(prefixes) > 1:
+        second = next(p for p in sorted(prefixes) if p != first)
+        return f"{first} 1», «{second} 1"
+    return f"{first} 1», «{first} 2"
 
 
 def _speakers(text: str) -> tuple[str, str, dict[str, str]]:
@@ -455,7 +471,9 @@ def _speakers(text: str) -> tuple[str, str, dict[str, str]]:
     named = _LABEL.sub(show, text)
     rule = _SPEAKERS_RULE.format(me=me, other=other)
     if back:
-        rule += _NUMBERED_RULE.format(other=one_other)
+        rule += _NUMBERED_RULE.format(
+            examples=_numbered_examples(back), other=_numbered_prefix(back)
+        )
     if any(m[2] == "system" for m in found):
         rule += _ROOM.format(me=me)
     elif all(m[3] for m in found):
@@ -921,7 +939,7 @@ def title_summary_ex(
         system
         + rule
         + (
-            _SPEAKERS_FIELD.format(other=next(iter(labels)).rsplit(" ", 1)[0])
+            _SPEAKERS_FIELD.format(other=_numbered_prefix(labels))
             if labels
             else _OTHER_FIELD
             if speakers

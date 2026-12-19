@@ -189,6 +189,19 @@ def test_summary_names_numbered_speakers(monkeypatch) -> None:
     assert '"speakers"' in _sys(calls[0]) and '"other"' not in _sys(calls[0])
 
 
+def test_prompt_names_only_labels_shown_in_the_text(monkeypatch) -> None:
+    _named, rule, _back = claude._speakers("mic 1: Привет\nmic 2: Да")
+    assert "«Говорящий 1», «Говорящий 2»" in rule and "«Собеседник 1»" not in rule
+    _named, rule, _back = claude._speakers("mic 1: Привет\nsystem 2: Да")
+    assert "«Собеседник 1», «Говорящий 1»" in rule
+    calls = _answers(monkeypatch, lambda kw: '{"title": "Т", "summary": ["П."]}')
+    claude.title_summary_ex("mic 1: Привет\n\nsystem 2: Да")
+    assert '"Собеседник 2": "Валерий"' in _sys(calls[0])
+    calls = _answers(monkeypatch, lambda kw: '{"title": "Т", "summary": ["П."]}')
+    claude.title_summary_ex("mic 1: Привет\n\nmic 2: Да")
+    assert '"Говорящий 2": "Валерий"' in _sys(calls[0])
+
+
 def test_summary_speaker_names_are_filtered() -> None:
     labels = {"Собеседник 1": "system 1", "Собеседник 2": "system 2", "Собеседник 3": "system 3"}
     raw = (
