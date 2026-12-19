@@ -124,6 +124,7 @@ func fixture(_ name: String) throws -> Data {
     #expect(record.lines.map { $0.fields.map(\.title) } == [
         ["Распознавание"], ["Движок"], ["Модель"], ["Выбрать модель…"],
         ["Составлять пересказ"], ["Язык пересказа"], ["О себе и термины"],
+        ["Разделять собеседников"],
     ])
     #expect(record.footer.isEmpty)
     let server = SectionLayout(try #require(tabs["server"]?.sections.first).fields)

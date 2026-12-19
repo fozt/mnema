@@ -947,6 +947,21 @@
                   "choices": [],
                   "tone": "none",
                   "progress": null
+                },
+                {
+                  "kind": "toggle",
+                  "title": "Разделять собеседников",
+                  "key": "speakers",
+                  "checked": false,
+                  "enabled": false,
+                  "value": "",
+                  "detail": "",
+                  "placeholder": "",
+                  "error": "",
+                  "role": "normal",
+                  "choices": [],
+                  "tone": "none",
+                  "progress": null
                 }
               ]
             }
