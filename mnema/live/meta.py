@@ -46,6 +46,7 @@ class SpeakerEntry(BaseModel):
     label: str  # "system 2", "mic"
     name: str | None = None  # "Валерий", "я"
     source: Literal["voice", "llm", "track"] | None = None
+    llm_name: str | None = None  # the summary model's name for a speaker the voice named
     voice: str | None = None  # base64 float16 little-endian, 256 values
     model: str | None = None  # id of the model that made the voiceprint
 
@@ -339,6 +340,15 @@ def name_voices(base: Path, name: Callable[[list[SpeakerEntry]], bool]) -> None:
     if voices and name(voices):
         runs[-1]["voices"] = [v.model_dump(mode="json") for v in voices]
         _write(base, data)
+
+
+def voices(base: Path) -> list[SpeakerEntry]:
+    """The speakers of the last processing in the history; none when unreadable."""
+    try:
+        runs = _process_runs(json.loads((base / META_FILE).read_text(encoding="utf-8")))
+        return [SpeakerEntry.model_validate(v) for v in runs[-1].get("voices") or []]
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        return []
 
 
 def set_video(base: Path, video: RecordedVideo) -> None:

@@ -30,7 +30,7 @@ from ..connection import Connection
 from ..core import audio as _audio  # noqa: F401
 from ..core.base import LANG_NAMES, MediaError, Progress, noop, phased
 from ..core.models import Segment, Transcript
-from ..core.speakers import ME, Turn, assign, label, order, speaker_count
+from ..core.speakers import ME, Turn, assign, label, order, parse_label, speaker_count, voice_spans
 from ..dispatch import dispatch
 from ..i18n import _
 from ..llm import claude
@@ -73,7 +73,6 @@ INCOMPLETE_INSTALL = "Mnema is not fully installed. Reinstall it"
 # Progress line of the recognition engines (core, cloud ASR); a track names its source instead.
 RECOGNIZING = "Recognizing…"
 
-VOICE_SPAN_S = 1.0  # shorter turns say little about the voice
 
 if TYPE_CHECKING:
     from ..core.diarize import Speakers
@@ -818,18 +817,33 @@ def _refine_tracks(
     return refined, warnings, languages, txt
 
 
+def _numbered(entry: _meta.SpeakerEntry) -> bool:
+    return (parsed := parse_label(entry.label)) is not None and parsed[1] is not None
+
+
 def _names(voices: list[_meta.SpeakerEntry]) -> dict[str, str]:
-    """Speaker label → name, as the transcript writes them."""
-    return {e.label: e.name for e in voices if e.name}
+    """Speaker label → name, as the transcript writes them: numbered speakers only, the one
+    voice of a track keeps its plain label."""
+    return {e.label: e.name for e in voices if e.name and _numbered(e)}
 
 
-def _speaker_track(tracks: list[Track], refined: list[str]) -> Track | None:
+def _heard(voices: list[_meta.SpeakerEntry]) -> dict[str, str]:
+    """Speaker label → the name the voice gave: the summary sees these numbered, with a hint,
+    so its own names stay independent (the owner stays "mic")."""
+    return {
+        e.label: e.name
+        for e in voices
+        if e.name and e.name != ME and e.source == "voice" and _numbered(e)
+    }
+
+
+def _speaker_track(tracks: list[Track], refined: list[str], silent: list[str]) -> Track | None:
     """The track to tell speakers apart on: system once recognized (mic is the owner), else
-    mic of a recording without system."""
+    mic of a recording without system or with a silent one (system audio off on the Mac)."""
     by_label = {t.label: t for t in tracks}
     if "system" in refined:
         return by_label["system"]
-    if "mic" in refined and "system" not in by_label:
+    if "mic" in refined and ("system" not in by_label or "system" in silent):
         return by_label["mic"]
     return None
 
@@ -847,7 +861,7 @@ def _tell_speakers(
     from ..core.diarize import local_speakers
     from ..core.mac_helper import HelperError
 
-    track = _speaker_track(tracks, refined)
+    track = _speaker_track(tracks, refined, prepared.run.silent)
     if track is None:
         return
     run = prepared.run
@@ -861,8 +875,8 @@ def _tell_speakers(
         turns = speakers.turns(wav, on=on)
         run.tracks[track.label].speakers = speaker_count(turns)
         track.committed = assign(plain, turns, track.label)
-        if speaker_count(turns) > 1:
-            run.voices = _voices(prepared, speakers, track, turns, tracks, refined)
+        if turns:
+            run.voices = _voices(prepared, speakers, track, turns, tracks, refined, on)
     except Exception as e:  # noqa: BLE001 - the transcript goes on with one label per track
         track.committed, run.voices = plain, []
         run.tracks[track.label].speakers = None
@@ -880,18 +894,20 @@ def _voices(
     turns: list[Turn],
     tracks: list[Track],
     refined: list[str],
+    on: Progress,
 ) -> list[_meta.SpeakerEntry]:
-    """Every speaker's voiceprint, named where the section knows the voice; with a mic track
-    beside, the owner's voiceprint from all of it."""
+    """Every speaker's voiceprint (one speaker: under the plain track label), named where the
+    section knows the voice; with a mic track beside, the owner's voiceprint from it."""
     from .voices import match
 
-    labels = {who: label(track.label, n) for who, n in order(turns).items()}
-    groups = [
-        [(t.start, t.end) for t in turns if t.speaker == who and t.end - t.start >= VOICE_SPAN_S]
-        for who in labels
-    ]
+    numbers = order(turns)
+    labels = {
+        who: label(track.label, n) if len(numbers) > 1 else track.label
+        for who, n in numbers.items()
+    }
+    groups = [voice_spans([(t.start, t.end) for t in turns if t.speaker == who]) for who in labels]
     wav = prepared.writers[track.label].path
-    found = dict(zip(labels.values(), speakers.voices(wav, groups), strict=True))
+    found = dict(zip(labels.values(), speakers.voices(wav, groups, on=on), strict=True))
     model = speakers.voice_model
     names = match(found, model, prepared.config.voices, track=track.label)
     entries = [
@@ -906,8 +922,8 @@ def _voices(
     ]
     if track.label == "system" and "mic" in refined:
         mic = next(t for t in tracks if t.label == "mic")
-        spans = [(s.start, s.end) for s in mic.committed if s.end - s.start >= VOICE_SPAN_S]
-        [voice] = speakers.voices(prepared.writers["mic"].path, [spans]) if spans else [None]
+        spans = voice_spans([(s.start, s.end) for s in mic.committed])
+        [voice] = speakers.voices(prepared.writers["mic"].path, [spans], on=on) if spans else [None]
         if voice is not None:
             entries.append(
                 _meta.SpeakerEntry(label="mic", name=ME, source="track", voice=voice, model=model)
@@ -919,25 +935,32 @@ def name_by_summary(
     transcript: Path | None, voices: list[_meta.SpeakerEntry], given: Mapping[str, str]
 ) -> bool:
     """The names the summary model gave (file label → name) go to the speakers the voice left
-    unnamed (source llm); a name already taken stays with its speaker. The transcript, when
-    there is one, gets them in place of the labels. Whether any name was given."""
+    unnamed (source llm); a name already taken stays with its speaker. A speaker the voice named
+    keeps that name and gets the model's as its vote (llm_name). The transcript, when there is
+    one, gets the new names in place of the labels. Whether the speakers changed."""
     from .persist import name_transcript
 
-    taken = {e.name.casefold() for e in voices if e.name}
-    added = False
+    taken = {e.name.casefold(): e.label for e in voices if e.name}
+    added = changed = False
     for entry in voices:
         name = given.get(entry.label)
-        if entry.name or not name or name.casefold() in taken:
+        if not name or taken.get(name.casefold(), entry.label) != entry.label:
             continue
-        entry.name, entry.source = name, "llm"
-        taken.add(name.casefold())
-        added = True
+        if entry.source == "voice":
+            entry.llm_name = name
+        elif entry.name:
+            continue
+        else:
+            entry.name, entry.source = name, "llm"
+            taken[name.casefold()] = entry.label
+            added = True
+        changed = True
     if added and transcript is not None:
         try:
             name_transcript(transcript, _names(voices))
         except OSError:
             logger.warning("could not name speakers in %s", transcript, exc_info=True)
-    return added
+    return changed
 
 
 def _read(path: Path) -> str | None:
@@ -1084,14 +1107,17 @@ def _finalize_live(
     if here and prepared.config.summary and full:
         # Any text gets the title and summary in one pass; without a summary, only the title.
         p_title(None, _step(STEP_MESSAGES["summary"]))
+        heard = _heard(run.voices)
+        told = {k: v for k, v in _names(run.voices).items() if k not in heard}
         summary = summarize_text(
-            full,
+            dialogue_text(tracks, prepared.lang, told).strip() if heard else full,
             run,
             warnings,
             p_title,
             lang=prepared.config.summary_lang,
             hint=prepared.config.summary_hint,
             base=prepared.base,
+            heard=heard,
         )
         logger.info("summary and title: %.0f s", run.steps["summary"])
         points, about, blocks = summary.points, summary.about, summary.blocks
@@ -1179,12 +1205,14 @@ def summarize_text(
     lang: str | None = None,
     hint: str | None = None,
     base: Path | None = None,
+    heard: Mapping[str, str] | None = None,
 ) -> claude.Summary:
     """The shared step: title, gist and summary by the active cloud model; hint — the user's
-    template, base — the recording (its start dates the call)."""
+    template, base — the recording (its start dates the call), heard — the voice's names of
+    the numbered speakers in the text (label → name)."""
     t0 = time.monotonic()
     when = recording_start(base)[0] if base is not None else None
-    summary = _summarize(text, warnings, on, lang=lang, hint=hint, when=when)
+    summary = _summarize(text, warnings, on, lang=lang, hint=hint, when=when, heard=heard)
     model = _model_of(summary.engine, summary.note)
     run.steps["summary"] = _took(t0)
     run.summary = _meta.LightRun(engine=summary.engine, model=model, lang=_lang_code(text, lang))
@@ -1199,12 +1227,13 @@ def _summarize(
     lang: str | None = None,
     hint: str | None = None,
     when: datetime | None = None,
+    heard: Mapping[str, str] | None = None,
 ) -> claude.Summary:
     """Title, gist and summary of the whole text by the cloud model, in lang (ru/en) or the
     call's language. A failure gives a remark and nothing else: saving must go on."""
     lang = _lang_name(text, lang)
     try:
-        summary = claude.title_summary_ex(text, lang=lang, hint=hint, when=when, on=on)
+        summary = claude.title_summary_ex(text, lang=lang, hint=hint, when=when, heard=heard, on=on)
     except Exception as e:  # noqa: BLE001 - a model failure must not stop saving
         warnings.append(_remarks.summary_failed(human_reason(e)))
         return claude.Summary()
@@ -1244,8 +1273,15 @@ def summarize_folder(
     warnings: list[Remark] = []
     found = claude.Summary()
     if summary:
+        from .persist import relabel
+
+        # the voice's names go back to their numbers, as when the recording was processed
+        heard = _heard(_meta.voices(base))
+        told = relabel(text, {name: who for who, name in heard.items()})
         # cancelling raises here
-        found = summarize_text(text, run, warnings, on, lang=lang, hint=hint, base=base)
+        found = summarize_text(
+            told, run, warnings, on, lang=lang, hint=hint, base=base, heard=heard
+        )
         if not found.title and found.engine == "none" and found.note is not None:
             if remark := _remarks.light(Step.TITLE, found.note):
                 warnings.append(remark)

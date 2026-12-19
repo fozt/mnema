@@ -210,6 +210,41 @@ def test_applied_job_is_finished_before_new_requested_options(tmp_path, monkeypa
     assert submissions[1]["params"]["name"] == renamed.name
 
 
+@pytest.mark.parametrize("stage", ["running", "applied"])
+def test_section_voices_changed_before_a_resume_do_not_restart_the_job(
+    tmp_path, monkeypatch, stage
+):
+    """The known voices are read from the section anew on every resume: a sibling renamed or
+    synced in between changes them, and the job on the server goes on (or its result is used)."""
+    from mnema.live.recording_client import process
+
+    base = folder(tmp_path)
+    node = Node(result())
+    voices = [{"label": "system 1", "name": "Пётр", "source": "llm", "voice": "AAAA"}]
+    lost = OSError("lost response")
+    if stage == "running":
+        wait = node.wait_job
+        monkeypatch.setattr(node, "wait_job", lambda job, **kw: (_ for _ in ()).throw(lost))
+    else:
+        forget = node.forget
+        monkeypatch.setattr(node, "forget", lambda job: (_ for _ in ()).throw(lost))
+    with pytest.raises(OSError):
+        process(
+            base, node, "recording", {**params(base), "voices": voices}, {"mic": base / "mic.wav"}
+        )
+    if stage == "running":
+        monkeypatch.setattr(node, "wait_job", wait)
+    else:
+        monkeypatch.setattr(node, "forget", forget)
+    more = [*voices, {**voices[0], "label": "system 2", "name": "Иван"}]
+    out = process(
+        base, node, "recording", {**params(base), "voices": more}, {"mic": base / "mic.wav"}
+    )
+    assert out.transcript_txt.read_text() == "new text"
+    assert [c[0] for c in node.calls].count("submit") == 1
+    assert ("cancel", "job-1") not in node.calls
+
+
 @pytest.mark.parametrize("file", ["../outside", ".mnema-meta.json", "mic.wav"])
 def test_invalid_node_file_is_rejected_before_mutation(tmp_path, file):
     from mnema.core.base import MediaError

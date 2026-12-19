@@ -24,8 +24,14 @@ def same_space(a: str, b: str) -> bool:
     return a == b or frozenset((a, b)) in COMPATIBLE
 
 
+def vote(entry: SpeakerEntry) -> str | None:
+    """The name this voiceprint votes for: the summary model's or the owner's own track, never
+    one the voice gave (it would only repeat the library)."""
+    return entry.name if entry.source in ("llm", "track") else entry.llm_name
+
+
 def _entries(path: Path) -> list[SpeakerEntry]:
-    """Named voiceprints of the last run that has any; broken data gives none."""
+    """Voiceprints with a vote of the last run that has any; broken data gives none."""
     try:
         runs = json.loads((path / META_FILE).read_text(encoding="utf-8"))["runs"]
     except (OSError, ValueError, LookupError, TypeError):
@@ -40,7 +46,7 @@ def _entries(path: Path) -> list[SpeakerEntry]:
                 entry = SpeakerEntry.model_validate(item)
             except ValueError:
                 continue
-            if entry.name and entry.voice:
+            if vote(entry) and entry.voice:
                 found.append(entry)
         return found
     return []
@@ -89,17 +95,17 @@ def match(
     threshold: float = VOICE_MATCH,
 ) -> dict[str, str]:
     """Names for the found voiceprints (label → base64) from the known ones of the same model
-    space: the name most of the nearest voiceprints above the threshold share (a tie goes to
+    space: the name most of the nearest voiceprints above the threshold vote for (a tie goes to
     the higher mean cosine), one name to one speaker (the closest), ME only on the mic track."""
     import numpy as np
 
     pool = [
-        (e.name, v)
+        (name, v)
         for e in known
-        if e.name
+        if (name := vote(e))
         and e.model is not None
         and same_space(e.model, model)
-        and (e.name != ME or track == "mic")
+        and (name != ME or track == "mic")
         and (v := _decode(e.voice)) is not None
     ]
     candidates: list[tuple[float, str, str]] = []  # (best cosine, label, name)

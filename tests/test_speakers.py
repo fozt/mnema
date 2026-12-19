@@ -1,5 +1,15 @@
 from mnema.core.models import Segment, Word
-from mnema.core.speakers import ME, Turn, assign, label, named, parse_label, speaker_count
+from mnema.core.speakers import (
+    ME,
+    VOICE_LIMIT_S,
+    Turn,
+    assign,
+    label,
+    named,
+    parse_label,
+    speaker_count,
+    voice_spans,
+)
 
 
 def seg(text: str, words: list[tuple[str, float, float]], speaker: str = "system") -> Segment:
@@ -76,6 +86,20 @@ def test_first_far_word_follows_the_next_one() -> None:
     assert [s.speaker for s in out] == ["system 2"]
 
 
+def test_segment_far_from_every_turn_takes_the_previous_segments_speaker() -> None:
+    turns = [Turn(start=0, end=2, speaker=0), Turn(start=3, end=5, speaker=1)]
+    before = seg("a", [("a", 0.5, 1.0)])
+    far = seg("b c", [("b", 10.0, 10.5), ("c", 10.5, 11.0)])
+    out = assign([before, far], turns, "system")
+    assert [(s.speaker, s.text) for s in out] == [("system 1", "a"), ("system 1", "b c")]
+
+
+def test_first_segment_far_from_every_turn_takes_the_nearest_turn() -> None:
+    turns = [Turn(start=0, end=2, speaker=0), Turn(start=3, end=5, speaker=1)]
+    out = assign([seg("b c", [("b", 10.0, 10.5), ("c", 10.5, 11.0)])], turns, "system")
+    assert [(s.speaker, s.text) for s in out] == [("system 2", "b c")]
+
+
 def test_segment_is_cut_where_the_speaker_changes() -> None:
     turns = [Turn(start=0, end=2, speaker=0), Turn(start=2, end=4, speaker=1)]
     words = [("Привет.", 0.2, 1.0), ("Как", 2.2, 2.6), ("дела?", 2.6, 3.4)]
@@ -102,3 +126,14 @@ def test_segment_without_words() -> None:
     out = assign([seg_a, seg_b, near], turns, "system")
     assert [s.speaker for s in out] == ["system 2", "system 2", "system 2"]
     assert [s.text for s in out] == ["whole", "far", "near"]
+
+
+def test_a_long_speakers_voice_spans_are_capped_and_spread_over_the_call() -> None:
+    """Two hours of 3-second replies: about two minutes of them go to the voiceprint, from the
+    start to the end of the call; a short speaker keeps all."""
+    spans = [(i * 7.0, i * 7.0 + 3.0) for i in range(1000)]
+    picked = voice_spans(spans)
+    assert 110 <= sum(e - s for s, e in picked) <= VOICE_LIMIT_S
+    assert picked == sorted(picked) and set(picked) <= set(spans)
+    assert picked[0][0] < 7000 * 0.05 and picked[-1][0] > 7000 * 0.9
+    assert voice_spans(spans[:30]) == spans[:30]

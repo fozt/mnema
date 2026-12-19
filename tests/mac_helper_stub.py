@@ -1,9 +1,9 @@
 """A stand-in for mnema-asr: a real process that speaks the protocol of the shared fixture
 (tests/fixtures/asr-helper-v1.json). Its behaviour is a JSON file next to it (what is
-installed, which operation fails with which code or gives which result, the protocol version);
-every request is logged there with the helper's environment and parent pid. A request whose
-keys or value types differ from every fixture request of its operation gets "protocol", as
-the real helper answers a request it cannot read.
+installed, which operation fails with which code or gives which result, the voiceprints of a
+track file, the protocol version); every request is logged there with the helper's environment
+and parent pid. A request whose keys or value types differ from every fixture request of its
+operation gets "protocol", as the real helper answers a request it cannot read.
 """
 
 from __future__ import annotations
@@ -114,7 +114,8 @@ for line in sys.stdin:
             progress("diarize", None)
             send(replies["diarize"])
             continue
-        given = replies["voices"]["value"]["voices"]
+        given = c.get("voices", {{}}).get(Path(payload["wav"]).name)  # the test's, by track file
+        given = given or replies["voices"]["value"]["voices"]
         voices = [given[i % len(given)] for i in range(len(payload["groups"]))]
         send({{"type": "result", "value": {{"voices": voices}}}})
 """

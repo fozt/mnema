@@ -9,12 +9,13 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
 from ..core.base import LANG_NAMES, STAMP, Progress, noop, parse_stamp, unstamped
+from ..core.speakers import ME, parse_label
 from ..i18n import _
 from . import limits, providers
 from .config import Credentials, LLMSettings, credentials_for
@@ -420,9 +421,14 @@ _NUMBERED_MIC = (
 )
 # With numbered speakers the final pass names them in a JSON field first.
 _SPEAKERS_FIELD = (
-    ' Первым полем JSON верни "speakers": {{"{other} 2": "Валерий"}} — имена только тех, кого '
+    ' Первым полем JSON верни "speakers": {{"{other} 2": "<имя>"}} — имена только тех, кого '
     "назвать можно по правилу о метках с номером; остальных не включай. В title, about и "
     "пунктах называй человека так же."
+)
+# Speakers the voice named: shown numbered so that the model's "speakers" stays its own opinion.
+_HEARD = (
+    " По голосу узнаны: {pairs}. Так их и называй, если текст не говорит иного; в "
+    '"speakers" их имена давай только по правилу о метках с номером, не по голосу.'
 )
 # A part does not name people: the final pass does.
 _PART_NUMBERED = (
@@ -445,6 +451,13 @@ def _numbered_examples(back: dict[str, str]) -> str:
         second = next(p for p in sorted(prefixes) if p != first)
         return f"{first} 1», «{second} 1"
     return f"{first} 1», «{first} 2"
+
+
+def _heard(heard: Mapping[str, str], labels: dict[str, str]) -> str:
+    """The voice's names of the numbered speakers shown in the text, as a hint line."""
+    shown = {file: label for label, file in labels.items()}
+    pairs = [f"«{shown[file]}» — {name}" for file, name in heard.items() if file in shown]
+    return _HEARD.format(pairs=", ".join(pairs)) if pairs else ""
 
 
 def _speakers(text: str) -> tuple[str, str, dict[str, str]]:
@@ -750,11 +763,37 @@ def _parse_summary(raw: str, labels: dict[str, str] | None = None) -> Summary:
 
 
 _NAME_LIMIT = 40
+# words of the labels the model is shown, and its ways of saying it does not know
+_NOT_NAMES = {
+    *(w.casefold() for pair in _SPEAKERS.values() for w in pair),
+    *("собеседник", "собеседница", "говорящий", "other", "speaker", "неизвестно", "unknown"),
+}
+_NOT_IN_NAMES = re.compile(r"[:\[\]<>\x00-\x1f\x7f]")  # would break a transcript.txt label
+_ME_WORDS = {"я", "me"}
+
+
+def _name(name: str, label: str, labels: dict[str, str]) -> str | None:
+    """The model's name for a speaker as the transcript may write it; None when it is no name."""
+    if name.casefold() in _ME_WORDS:  # the owner, as only a mic-only recording can tell
+        mic_only = all(v.startswith("mic") for v in labels.values())
+        return ME if mic_only and label.startswith("mic") else None
+    bare = name.rstrip("0123456789 ").casefold()
+    if (
+        not name
+        or len(name) > _NAME_LIMIT
+        or _NOT_IN_NAMES.search(name)
+        or parse_label(name) is not None
+        or name.casefold() in {k.casefold() for k in labels}
+        or bare in _NOT_NAMES
+    ):
+        return None
+    return name
 
 
 def _names(raw: object, labels: dict[str, str]) -> dict[str, str]:
-    """The model's {"Собеседник 2": "Валерий"} → {"system 2": "Валерий"}: unknown labels, empty or
-    over-long names are dropped, and a name given to several speakers is dropped for all."""
+    """The model's {"Собеседник 2": "Валерий"} → {"system 2": "Валерий"}: unknown labels and what
+    is no name (empty, over-long, a label, "Я" outside a mic-only recording, characters that
+    break the transcript) are dropped, and a name given to several speakers is dropped for all."""
     if not isinstance(raw, dict):
         return {}
     named = {
@@ -762,7 +801,7 @@ def _names(raw: object, labels: dict[str, str]) -> dict[str, str]:
         for key, name in raw.items()
         if str(key).strip() in labels and isinstance(name, str)
     }
-    named = {k: v for k, v in named.items() if v and len(v) <= _NAME_LIMIT}
+    named = {k: n for k, v in named.items() if (n := _name(v, k, labels)) is not None}
     counts = Counter(v.casefold() for v in named.values())
     return {k: v for k, v in named.items() if counts[v.casefold()] == 1}
 
@@ -862,14 +901,16 @@ def title_summary_ex(
     lang: str | None = None,
     hint: str | None = None,
     when: datetime | None = None,
+    heard: Mapping[str, str] | None = None,
     on: Progress = noop,
 ) -> Summary:
     """Title, gist and summary of the WHOLE transcript by the active model (plus engine and note).
 
     hint — the user's own guidance for this recording (a summary template), when — when the
-    call took place, so "by Friday" becomes a date. If the model fails the result is empty:
-    nothing is made up. Text longer than one pass goes in parts by the same model; any part
-    failing means no summary at all."""
+    call took place, so "by Friday" becomes a date, heard — names the voice gave numbered
+    speakers (file label → name), a hint the final pass gets. If the model fails the result is
+    empty: nothing is made up. Text longer than one pass goes in parts by the same model; any
+    part failing means no summary at all."""
     text = text.strip()
     if not text:
         return Summary()
@@ -939,7 +980,7 @@ def title_summary_ex(
         system
         + rule
         + (
-            _SPEAKERS_FIELD.format(other=_numbered_prefix(labels))
+            _SPEAKERS_FIELD.format(other=_numbered_prefix(labels)) + _heard(heard or {}, labels)
             if labels
             else _OTHER_FIELD
             if speakers

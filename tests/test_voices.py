@@ -99,6 +99,53 @@ def test_one_wrong_name_is_outvoted_by_two() -> None:
     assert got == {"system 1": "Валерий"}
 
 
+def test_names_given_by_voice_do_not_vote() -> None:
+    """A name copied from voice to voice proves nothing: only the summary model's names and the
+    owner's own track vote."""
+    copied = SpeakerEntry(
+        label="system 1", name="Иван", source="voice", voice=_enc(VALERY), model=MODEL
+    )
+    known = [copied, copied, _entry("Валерий", _vec(1, 0.12))]
+
+    got = voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system")
+
+    assert got == {"system 1": "Валерий"}
+    assert voices.match({"system 1": _enc(VALERY)}, MODEL, [copied], track="system") == {}
+
+
+def test_a_wrong_summary_name_is_outvoted_by_later_summaries() -> None:
+    """The summary model once named Valery "Иван"; later recordings named him by voice from
+    that, and their own summaries said "Валерий": those answers outvote the first one."""
+    wrong = _entry("Иван", _vec(1, 0.11))
+    later = [
+        SpeakerEntry(
+            label="system 2",
+            name="Иван",
+            source="voice",
+            llm_name="Валерий",
+            voice=_enc(v),
+            model=MODEL,
+        )
+        for v in (_vec(1, 0.09), _vec(1, 0.1))
+    ]
+
+    got = voices.match({"system 1": _enc(VALERY)}, MODEL, [wrong, *later], track="system")
+
+    assert got == {"system 1": "Валерий"}
+
+
+def test_older_metadata_without_the_summarys_own_name_still_loads(tmp_path) -> None:
+    folder = tmp_path / "lib" / "S" / "2026-12-17_10-00"
+    _record(folder, _entry("Валерий", VALERY))
+    data = json.loads((folder / meta.META_FILE).read_text(encoding="utf-8"))
+    data["runs"][0]["voices"][0].pop("llm_name", None)
+    (folder / meta.META_FILE).write_text(json.dumps(data), encoding="utf-8")
+
+    [entry] = voices.section_voices(tmp_path / "lib" / "S" / "new", tmp_path / "lib")
+
+    assert entry.name == "Валерий" and entry.llm_name is None
+
+
 def test_one_name_goes_to_the_closest_speaker_only() -> None:
     known = [_entry("Валерий", VALERY)]
     found = {"system 1": _enc(_vec(1, 0.5)), "system 2": _enc(_vec(1, 0.12))}

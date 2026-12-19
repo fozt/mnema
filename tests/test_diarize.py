@@ -3,8 +3,8 @@ recordings, then by the summary model.
 
 The whole recording pipeline runs as on a Mac without a server (recording_client → LocalNode →
 process_recording) and as on the server (process_recording). External boundaries: mnema-asr (the
-stub of tests/mac_helper_stub.py; its voiceprints through MacHelper.voices), the recognition
-process (worker.run), ffprobe and ffmpeg, litellm.
+stub of tests/mac_helper_stub.py), the recognition process (worker.run) or onnxruntime behind
+it, ffprobe and ffmpeg, litellm.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import pytest
 
 from mnema.client import MnemaClient
 from mnema.connection import Connection
-from mnema.core import audio, backends, base, mac_helper, worker
+from mnema.core import audio, backends, base, worker
 from mnema.core.base import noop
 from mnema.core.diarize import MAC_VOICE_MODEL, local_speakers
 from mnema.core.probe import MediaInfo
@@ -84,17 +84,23 @@ class Mac:
             lambda p: MediaInfo(path=p, duration=12.0, size=1, audio_codec="pcm", video_codec=None),
         )
         monkeypatch.setattr(backends, "extract_audio", _copy)
-        self.prints: dict[str, list[str]] = {"system.wav": [_enc(v) for v in (VALERY, IVAN, PETR)]}
-        self.asked: list[tuple[str, list]] = []
-
-        def voices(helper, wav, groups):
-            self.asked.append((Path(wav).name, groups))
-            given = self.prints.get(Path(wav).name, [_enc(OWNER)])
-            return [given[i % len(given)] for i in range(len(groups))]
-
-        monkeypatch.setattr(mac_helper.MacHelper, "voices", voices)
+        self.prints(system=[VALERY, IVAN, PETR], mic=[OWNER])
         self.hear(system=SYSTEM_WORDS, mic=MIC_WORDS)
         self.turns(THREE)
+
+    def prints(self, **tracks: list[np.ndarray]) -> None:
+        """The voiceprints the helper gives per track file, by group."""
+        voices = {f"{k}.wav": [_enc(v) for v in given] for k, given in tracks.items()}
+        self.helper.configure(voices=voices)
+
+    @property
+    def asked(self) -> list[tuple[str, list]]:
+        """The voices requests: track file and its groups of spans."""
+        return [
+            (Path(c["request"]["payload"]["wav"]).name, c["request"]["payload"]["groups"])
+            for c in self.helper.calls()
+            if c["request"]["operation"] == "voices"
+        ]
 
     def hear(self, **tracks: list[dict]) -> None:
         """The words of the tracks in the order the recording gives them (mic, system)."""
@@ -132,7 +138,7 @@ def _model(monkeypatch, speakers: dict[str, str] | None = None) -> list[str]:
         answer = {"speakers": speakers, **answer}
 
     def completion(**kw):
-        seen.append(kw["messages"][1]["content"])
+        seen.append("\n".join(m["content"] for m in kw["messages"]))
         delta = types.SimpleNamespace(content=json.dumps(answer, ensure_ascii=False))
         choice = types.SimpleNamespace(delta=delta, finish_reason="stop")
         return iter([types.SimpleNamespace(choices=[choice])])
@@ -142,14 +148,17 @@ def _model(monkeypatch, speakers: dict[str, str] | None = None) -> list[str]:
     return seen
 
 
-def _recording(folder: Path, labels: tuple[str, ...] = ("mic", "system")) -> Path:
+def _recording(
+    folder: Path, labels: tuple[str, ...] = ("mic", "system"), *, silent: tuple[str, ...] = ()
+) -> Path:
     folder.mkdir(parents=True)
     for label in labels:
         with wave.open(str(folder / f"{label}.wav"), "wb") as out:
             out.setnchannels(1)
             out.setsampwidth(2)
             out.setframerate(16000)
-            out.writeframes(array.array("h", [3000] * 16000 * 12).tobytes())
+            level = 0 if label in silent else 3000
+            out.writeframes(array.array("h", [level] * 16000 * 12).tobytes())
     return folder
 
 
@@ -174,7 +183,15 @@ def _labels(transcript: str) -> list[str]:
 
 def test_one_voice_keeps_plain_labels(monkeypatch, tmp_path, mac) -> None:
     """One person found on the call: the transcript is byte for byte the one without telling
-    speakers apart, and no voiceprints are taken."""
+    speakers apart, even when the voice is known; the library still learns both voices: the
+    owner's and the other one, named only by voice."""
+    _known(
+        tmp_path / "lib" / "B" / "2026-12-17_10-00",
+        SpeakerEntry(
+            label="system 2", name="Валерий", source="llm", voice=_enc(VALERY),
+            model=MAC_VOICE_MODEL,
+        ),
+    )  # fmt: skip
     _model(monkeypatch)
     mac.turns(ONE)
     _r, plain_run, plain = _process(_recording(tmp_path / "lib" / "A" / NAME), speakers=False)
@@ -182,7 +199,10 @@ def test_one_voice_keeps_plain_labels(monkeypatch, tmp_path, mac) -> None:
     _r, run, told = _process(_recording(tmp_path / "lib" / "B" / NAME))
     assert told == plain and _labels(told) == ["system", "system", "system", "mic"]
     assert run.tracks["system"].speakers == 1 and plain_run.tracks["system"].speakers is None
-    assert run.voices == [] and mac.asked == []
+    assert [(e.label, e.name, e.source, e.voice) for e in run.voices] == [
+        ("system", "Валерий", "voice", _enc(VALERY)),
+        ("mic", ME, "track", _enc(OWNER)),
+    ]
     assert run.remarks == []
 
 
@@ -210,19 +230,34 @@ def test_three_speakers_are_numbered_with_their_voiceprints(monkeypatch, tmp_pat
     ]
     assert [e.voice for e in run.voices] == [_enc(v) for v in (VALERY, IVAN, PETR, OWNER)]
     system, mic = mac.asked
-    assert system == ("system.wav", [[(0.0, 3.0)], [(3.1, 6.0)], [(6.1, 9.0)]])
-    [[(start, end)]] = mic[1]  # the owner's one reply, as recognition timed it
+    assert system == ("system.wav", [[[0.0, 3.0]], [[3.1, 6.0]], [[6.1, 9.0]]])
+    [[[start, end]]] = mic[1]  # the owner's one reply, as recognition timed it
     assert mic[0] == "mic.wav" and end - start == pytest.approx(2.0)
     assert "Собеседник 2: Добрый день." in seen[0]  # the summary tells them apart too
     assert "Разделяю собеседников…" in steps
 
 
+def test_a_long_call_sends_about_two_minutes_of_each_voice(monkeypatch, tmp_path, mac) -> None:
+    """Two hours of two people taking turns: each voiceprint is asked from about two minutes of
+    the speaker, picked from the whole call."""
+    _model(monkeypatch)
+    hours = [[i * 10.0, i * 10.0 + 4.0, 0] for i in range(720)]
+    hours += [[i * 10.0 + 5.0, i * 10.0 + 9.0, 1] for i in range(720)]
+    mac.turns(sorted(hours))
+    _process(_recording(tmp_path / "lib" / NAME))
+    (_wav, groups), _mic = mac.asked
+    for group in groups:
+        assert 100 <= sum(e - s for s, e in group) <= 120
+        assert group[0][0] < 600 and group[-1][0] > 6600
+
+
 def test_voice_names_from_the_section_and_the_summary_names_the_rest(
     monkeypatch, tmp_path, mac
 ) -> None:
-    """Valery's voice is known in the section: his name is in the transcript and in the text
-    for the summary. The summary model names another speaker: both names are in the file with
-    their sources; a third stays numbered. A later "Summarize" changes neither."""
+    """Valery's voice is known in the section: his name is in the transcript; the summary sees
+    him numbered with the voice's name as a hint, and its own name for him is kept apart as
+    its vote. The summary model names another speaker: both names are in the file with their
+    sources; a third stays numbered. A later "Summarize" changes neither."""
     section = tmp_path / "lib" / "Grass"
     _known(
         section / "2026-12-17_10-00",
@@ -239,16 +274,19 @@ def test_voice_names_from_the_section_and_the_summary_names_the_rest(
         tmp_path / "lib" / "Other" / "2026-12-17_11-00",
         SpeakerEntry(label="system 1", name="Чужой", voice=_enc(IVAN), model=MAC_VOICE_MODEL),
     )
-    seen = _model(monkeypatch, speakers={"Собеседник 2": "Иван", "Собеседник 3": "Валерий"})
+    seen = _model(
+        monkeypatch,
+        speakers={"Собеседник 1": "Валера", "Собеседник 2": "Иван", "Собеседник 3": "Валерий"},
+    )
     result, run, transcript = _process(_recording(section / NAME))
 
-    assert "Валерий: Привет, коллеги." in seen[0]
+    assert "Собеседник 1: Привет, коллеги." in seen[0] and "«Собеседник 1» — Валерий" in seen[0]
     assert _labels(transcript) == ["Валерий", "Иван", "system 3", "mic"]
-    assert [(e.label, e.name, e.source) for e in run.voices] == [
-        ("system 1", "Валерий", "voice"),
-        ("system 2", "Иван", "llm"),
-        ("system 3", None, None),  # the name is Valery's already
-        ("mic", ME, "track"),
+    assert [(e.label, e.name, e.source, e.llm_name) for e in run.voices] == [
+        ("system 1", "Валерий", "voice", "Валера"),
+        ("system 2", "Иван", "llm", None),
+        ("system 3", None, None, None),  # the name is Valery's already
+        ("mic", ME, "track", None),
     ]
 
     _model(monkeypatch, speakers={"Собеседник 3": "Пётр"})
@@ -333,6 +371,36 @@ def test_a_mac_with_a_server_learns_the_names_its_summary_gives(
     assert _process_voices(summarized.base) == voices
 
 
+def test_the_servers_summary_still_votes_on_a_speaker_the_voice_named(
+    monkeypatch, tmp_path, mac
+) -> None:
+    """A Mac with a server: the server's model sees the speaker the voice named as a number with
+    the hint, as on this Mac, and its name for him is kept as its vote; the transcript keeps
+    the voice's name."""
+    section = tmp_path / "lib" / "Grass"
+    _known(
+        section / "2026-12-17_10-00",
+        SpeakerEntry(
+            label="system 2", name="Валерий", source="llm", voice=_enc(VALERY),
+            model=MAC_VOICE_MODEL,
+        ),
+    )  # fmt: skip
+    _connected(monkeypatch, tmp_path)
+    seen = _model(monkeypatch, speakers={"Собеседник 1": "Валера", "Собеседник 2": "Иван"})
+    result, _run, transcript = _process(_recording(section / NAME))
+
+    assert "Собеседник 1: Привет, коллеги." in seen[0] and "«Собеседник 1» — Валерий" in seen[0]
+    assert _labels(transcript) == ["Валерий", "Иван", "system 3", "mic"]
+    data = json.loads((result.base / meta.META_FILE).read_text(encoding="utf-8"))
+    [process] = [r for r in data["runs"] if r.get("kind", "process") == "process"]
+    assert [(v["label"], v["name"], v["source"], v["llm_name"]) for v in process["voices"]] == [
+        ("system 1", "Валерий", "voice", "Валера"),
+        ("system 2", "Иван", "llm", None),
+        ("system 3", None, None, None),
+        ("mic", ME, "track", None),
+    ]
+
+
 def test_owner_on_a_mic_only_recording_is_written_as_mic(monkeypatch, tmp_path, mac) -> None:
     """A recording without headphones: only the microphone, two people on it. The one whose
     voice is the owner's in the section is "mic", the other stays numbered."""
@@ -346,7 +414,7 @@ def test_owner_on_a_mic_only_recording_is_written_as_mic(monkeypatch, tmp_path, 
     _model(monkeypatch)
     mac.hear(mic=SYSTEM_WORDS)
     mac.turns([[0.0, 3.0, 0], [3.1, 9.0, 1]])
-    mac.prints = {"mic.wav": [_enc(IVAN), _enc(_vec(0.05, 0, 0, 1))]}
+    mac.prints(mic=[IVAN, _vec(0.05, 0, 0, 1)])
     _r, run, transcript = _process(_recording(section / NAME, labels=("mic",)))
     assert _labels(transcript) == ["mic 1", "mic", "mic"]
     assert run.tracks["mic"].speakers == 2
@@ -354,6 +422,17 @@ def test_owner_on_a_mic_only_recording_is_written_as_mic(monkeypatch, tmp_path, 
         ("mic 1", None, None),
         ("mic 2", ME, "voice"),
     ]
+
+
+def test_mic_is_told_apart_when_the_system_track_is_silent(monkeypatch, tmp_path, mac) -> None:
+    """The Mac with system audio off writes a silent system.wav: the call came through the
+    speaker, so the microphone is the track to tell apart."""
+    _model(monkeypatch)
+    mac.hear(mic=SYSTEM_WORDS)
+    _r, run, transcript = _process(_recording(tmp_path / "lib" / NAME, silent=("system",)))
+    assert run.silent == ["system"]
+    assert _labels(transcript) == ["mic 1", "mic 2", "mic 3"]
+    assert run.tracks["mic"].speakers == 3
 
 
 def test_without_the_model_there_are_no_numbers_and_nothing_is_downloaded(
@@ -374,14 +453,7 @@ def test_a_failure_leaves_the_recording_processed_without_numbers(
     monkeypatch, tmp_path, mac, broken
 ) -> None:
     _model(monkeypatch)
-    if broken == "diarize":
-        mac.helper.configure(fail={"diarize": "failed"})
-    else:
-
-        def voices(helper, wav, groups):
-            raise mac_helper.HelperError("bad_audio")
-
-        monkeypatch.setattr(mac_helper.MacHelper, "voices", voices)
+    mac.helper.configure(fail={broken: "failed" if broken == "diarize" else "bad_audio"})
     result, run, transcript = _process(_recording(tmp_path / "lib" / NAME))
     assert _labels(transcript) == ["system", "system", "system", "mic"]
     assert [r.cause for r in result.remarks] == ["Собеседники не разделены"]
@@ -419,7 +491,7 @@ def test_server_tells_speakers_apart_in_its_recognition_process(monkeypatch, tmp
         "speakers": True,
         "voices": [
             SpeakerEntry(
-                label="system 1", name="Пётр", voice=_enc(PETR), model=MODEL_ID
+                label="system 1", name="Пётр", source="llm", voice=_enc(PETR), model=MODEL_ID
             ).model_dump()
         ],
     }
@@ -433,14 +505,48 @@ def test_server_tells_speakers_apart_in_its_recognition_process(monkeypatch, tmp
     assert [(e.label, e.name) for e in voices][2] == ("system 3", "Пётр")
 
 
-def test_the_recognition_process_answers_what_the_server_reads(monkeypatch, tmp_path) -> None:
-    """diarize and voices of core.worker, behind onnxruntime: the shapes the parent reads."""
+def _onnx_graphs(monkeypatch, tmp_path) -> None:
+    """onnxruntime with fakes of both graphs in folders of their own (as MNEMA_*_ONNX_DIR): the
+    Nemotron-3 graph hears speaker 0 in every frame, the WeSpeaker graph answers OWNER."""
     from mnema.core import nemotron, voiceprint
+    from tests import onnx_stubs
 
-    monkeypatch.setattr(nemotron.OnnxNemotron, "turns", lambda self, wav, on=noop: [(0.0, 1.5, 1)])
-    monkeypatch.setattr(
-        voiceprint.OnnxVoices, "voices", lambda self, wav, groups: [None] * len(groups)
+    for env, files in (
+        ("MNEMA_NEMOTRON_ONNX_DIR", nemotron.FILES),
+        ("MNEMA_WESPEAKER_ONNX_DIR", voiceprint.FILES),
+    ):
+        folder = tmp_path / env
+        for name in files:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(b"graph")
+        monkeypatch.setenv(env, str(folder))
+
+    def turns(feeds: dict) -> dict:
+        feats, cached = feeds["input_features"], feeds["cached_embeds"]
+        chunk = np.pad(feats[0], ((0, -len(feats[0]) % 8), (0, 0))).reshape(-1, 1024)[:, :512]
+        logits = np.full((cached.shape[1] + len(chunk), 8), -20.0, np.float32)
+        logits[:, 0] = 20.0
+        return {
+            "logits": np.repeat(logits, 8, axis=0)[None],
+            "chunk_embeds": np.ascontiguousarray(chunk)[None],
+            "silence_embeds": np.full(512, -100.0, np.float32),
+        }
+
+    onnx_stubs.install(
+        monkeypatch,
+        model_quantized=turns,
+        voxceleb=lambda feeds: {"embs": OWNER[None]},
     )
+
+
+def test_the_recognition_process_answers_what_the_server_reads(monkeypatch, tmp_path) -> None:
+    """diarize and voices of core.worker behind onnxruntime: the shapes the parent reads."""
+    _onnx_graphs(monkeypatch, tmp_path)
+    wav = tmp_path / "system.wav"
+    with wave.open(str(wav), "wb") as out:
+        out.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        noise = np.random.default_rng(0).normal(0, 3000, 16000 * 8).astype("<i2")
+        out.writeframes(noise.tobytes())
 
     def run(operation, payload, *, on=noop):  # a round trip over the pipe is JSON
         return json.loads(
@@ -450,7 +556,7 @@ def test_the_recognition_process_answers_what_the_server_reads(monkeypatch, tmp_
     monkeypatch.setattr(worker, "run", run)
     speakers = local_speakers()
     assert speakers.voice_model == MODEL_ID
-    assert [t.model_dump() for t in speakers.turns(tmp_path / "x.wav")] == [
-        {"start": 0.0, "end": 1.5, "speaker": 1}
-    ]
-    assert speakers.voices(tmp_path / "x.wav", [[(0.0, 2.0)], []]) == [None, None]
+    [turn] = speakers.turns(wav)
+    assert turn.speaker == 0 and turn.start == pytest.approx(0, abs=0.2)
+    assert turn.end == pytest.approx(8, abs=0.2)
+    assert speakers.voices(wav, [[(0.0, 6.0)], [(6.0, 7.0)]]) == [_enc(OWNER), None]

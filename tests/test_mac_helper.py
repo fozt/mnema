@@ -403,6 +403,35 @@ def test_each_group_of_turns_gets_a_voiceprint_or_none(helper, tmp_path) -> None
     assert call["request"]["payload"]["groups"] == [[[0.0, 1.5], [3.0, 4.0]], [[1.6, 3.2]]]
 
 
+@pytest.mark.parametrize("operation", ["diarize", "voices"])
+def test_the_speaker_step_tells_its_own_progress_and_can_be_stopped(
+    helper, tmp_path, operation
+) -> None:
+    """While the helper loads the speakers model the step says so, not "loading the recognition
+    model"; a stop goes through to the helper."""
+    wav = _wav(tmp_path / "mic.wav")
+    recognizer = mac_helper.MacHelper()
+
+    def ask(on) -> object:
+        if operation == "diarize":
+            return recognizer.diarize(wav, on=on)
+        return recognizer.voices(wav, [[(0.0, 6.0)]], on=on)
+
+    seen: list[str] = []
+    ask(lambda f, m: seen.append(m))
+    assert seen and set(seen) == {"Разделяю собеседников…"}
+
+    class Stop(Exception):
+        pass
+
+    def stop(fraction: float | None, message: str) -> None:
+        if helper.calls():  # the helper got the request
+            raise Stop
+
+    with pytest.raises(Stop):
+        ask(stop)
+
+
 def test_no_groups_ask_the_helper_nothing(helper, tmp_path) -> None:
     assert mac_helper.MacHelper().voices(_wav(tmp_path / "mic.wav"), []) == []
     assert helper.calls() == []
