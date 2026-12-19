@@ -1,0 +1,282 @@
+"""The panel's title field (the next recording or the one being made), a title edited in place on
+a card, and a recording opened in the panel with its whole summary."""
+
+from __future__ import annotations
+
+import io
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from test_bar import _AskPlatform, _job_key, _patch_record
+from test_bar_headless import _engine, _line, _Out
+from test_bar_panel import _action, _card, _panel, _Platform, _rec
+
+from mnema.bar.protocol import ActionMsg, AskMsg, PanelMsg, StateMsg, SummaryLine
+from mnema.bar.runtime import BarRuntime
+from mnema.bar.state import BarState
+
+
+@pytest.fixture
+def root(monkeypatch, tmp_path) -> Path:
+    """The library root of the engine tests."""
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    monkeypatch.setenv("MNEMA_LIVE_DIR", str(folder))
+    return folder
+
+
+# ── the section's titles ────────────────────────────────────────────────────────
+
+
+def test_titles_of_a_section_frequent_first_then_recent(tmp_path) -> None:
+    """Per section, frequent first, a tie goes to the recent one; a part label and the "(2)" of
+    a taken name do not count, the letter case is the latest one's; time-named recordings have
+    no title."""
+
+    def rec(name: str, title: str | None, day: int, section: str = "Grass"):
+        return _card(
+            tmp_path / name, title=title, section=section, started=datetime(2026, 12, day, 11)
+        )
+
+    cards = [
+        rec("a", "дейли", 1),
+        rec("b", "Дейли (2)", 2),
+        rec("c", "Дейли (0.10–1.35)", 3),
+        rec("d", "Дейли", 4),
+        rec("e", "ИИ созвон", 5),
+        rec("f", "ИИ созвон", 9),
+        rec("g", "1to1", 6),
+        rec("h", "1to1", 7),
+        rec("i", "Планирование", 8),
+        rec("n", unicodedata.normalize("NFD", "Дейли"), 1),  # a folder named in Finder
+        rec("j", None, 10),
+        rec("k", "Разговор", 2, section="Личное"),
+    ]
+    titles = {s.section: [(t.title, t.count) for t in s.titles] for s in _panel(cards=cards).titles}
+    assert titles == {
+        "Grass": [("Дейли", 5), ("ИИ созвон", 2), ("1to1", 2), ("Планирование", 1)],
+        "Личное": [("Разговор", 1)],
+    }
+
+
+# ── a recording opened in the panel ─────────────────────────────────────────────
+
+
+SUMMARY = (
+    "Команда сверила генерацию изображений\nи ошибки ТСД.\n\n"
+    "- [0:00] Редактирование изображений\n"
+    "  - Смена модели создаёт новую картинку,\n    предложили ограничить выбор\n"
+    "  - Файлы внешней модели не видны\n"
+    "- [1:02:03] Интеграция с Боссом\n"
+    "- Без времени\n"
+)
+
+
+def test_card_click_opens_the_whole_summary_by_points(tmp_path) -> None:
+    """The view: title, date · length · section, the summary as paragraphs, points with their
+    time and points under them (continued lines joined); Copy takes summary.txt as is; then
+    the transcript and the folder, and the card's menu."""
+    card = _card(
+        tmp_path / "a",
+        title="Дейли",
+        section="Grass",
+        has_summary=True,
+        gist="Суть",
+        summary=SUMMARY,
+    )
+    panel = _panel(cards=[card])
+    assert panel.view is None
+    [shown] = panel.cards
+    view = _panel(BarState(viewing=card.id), cards=[card]).view
+    assert view is not None
+    assert (view.title, view.subtitle) == ("Дейли", "Сегодня, 9:15 · 14 мин · Grass")
+    assert view.lines == [
+        SummaryLine(kind="text", text="Команда сверила генерацию изображений и ошибки ТСД."),
+        SummaryLine(kind="point", text="Редактирование изображений", at="0:00"),
+        SummaryLine(
+            kind="sub", text="Смена модели создаёт новую картинку, предложили ограничить выбор"
+        ),
+        SummaryLine(kind="sub", text="Файлы внешней модели не видны"),
+        SummaryLine(kind="point", text="Интеграция с Боссом", at="1:02:03"),
+        SummaryLine(kind="point", text="Без времени"),
+    ]
+    assert (view.text, view.copy_title, view.detail) == (SUMMARY.strip(), "Копировать", "")
+    assert [(b.key, b.title) for b in view.buttons] == [
+        (f"record:{card.id}:transcript", "Расшифровка"),
+        (f"record:{card.id}:folder", "Папка"),
+    ]
+    assert view.menu == shown.menu and view.rename_key == f"record:{card.id}:rename"
+    assert (view.back.key, view.back.title) == ("view_close", "Записи")
+
+
+def test_view_without_summary_shows_the_state_and_its_button(tmp_path) -> None:
+    """An unprocessed recording opens too: its state instead of the summary, Process… and the
+    folder; nothing to copy."""
+    from mnema.live.meta import RecordState
+
+    card = _card(tmp_path / "u", has_text=False, state=RecordState.UNPROCESSED)
+    view = _panel(BarState(viewing=card.id), cards=[card]).view
+    assert view is not None
+    assert (view.lines, view.copy_title, view.detail, view.detail_warn) == (
+        [], "", "Не обработана", True,
+    )  # fmt: skip
+    assert [b.title for b in view.buttons] == ["Обработать…", "Папка"]
+
+
+def test_click_opens_the_view_back_closes_it_and_a_gone_recording_has_none(
+    monkeypatch, tmp_path
+) -> None:
+    notes = tmp_path / "notes"
+    folder = _rec(notes, "2026-09-30_Дейли", datetime(2026, 9, 30, 9, 0))
+    monkeypatch.setenv("MNEMA_LIVE_DIR", str(notes))
+    platform = _Platform()
+    rt = BarRuntime(platform=platform, prefs_file=tmp_path / "bar.json")
+    rt.handle(_action(folder, "view"))
+    assert rt.state.viewing is not None and platform.opened == []  # nothing opens outside
+    assert _panel(rt.state, cards=[]).view is None  # the recording is gone: the feed
+    rt.handle("view_close")
+    assert rt.state.viewing is None
+
+
+def test_panel_opens_on_the_feed_again(tmp_path, root) -> None:
+    """The engine: a click opens the view; closing the panel returns it to the feed."""
+    _rec(root, "2026-09-30_Дейли", datetime(2026, 9, 30, 9, 0))
+    out = _Out()
+    engine = _engine(tmp_path, root, out)
+    engine.send_state()
+    [card] = out.rest()[-1].panel.cards
+    engine.run(
+        io.StringIO(
+            _line(PanelMsg(open=True)) + _line(ActionMsg(key=card.open_key or ""))
+            + _line(PanelMsg(open=False))
+        )
+    )  # fmt: skip
+    views = [m.panel.view for m in out.rest() if isinstance(m, StateMsg)]
+    assert any(v is not None and v.title == "Дейли" for v in views) and views[-1] is None
+
+
+# ── a title edited in place ─────────────────────────────────────────────────────
+
+
+def test_rename_with_a_typed_title_opens_no_window(monkeypatch, tmp_path) -> None:
+    """The card's title edited in place renames the folder at once; an emptied field changes
+    nothing; without a typed title the key still opens the window (Linux)."""
+    notes = tmp_path / "notes"
+    folder = _rec(notes, "2026-09-30_10-05", datetime(2026, 9, 30, 10, 5))
+    monkeypatch.setenv("MNEMA_LIVE_DIR", str(notes))
+    platform = _Platform("Из окна")
+    rt = BarRuntime(platform=platform, prefs_file=tmp_path / "bar.json")
+    key = _action(folder, "rename")
+    rt.handle(key, "  Дейли  ")
+    assert platform.asked == [] and (notes / "2026-09-30_Дейли").is_dir()
+    rt.handle(key, "   ")
+    assert (notes / "2026-09-30_Дейли").is_dir()
+    rt.handle(key)
+    assert platform.asked == ["Дейли"] and (notes / "2026-09-30_Из окна").is_dir()
+
+
+def test_typed_title_of_a_recording_being_processed_names_its_folder(monkeypatch, tmp_path) -> None:
+    """ "Set title…" edited in place on the processing card: no window, the folder gets it."""
+    import mnema.live.setup as setup_mod
+
+    captured: dict = {}
+    _patch_record(monkeypatch, tmp_path, captured)
+    monkeypatch.setattr(
+        setup_mod.claude, "title_ex", lambda *a, **k: pytest.fail("название задано")
+    )
+    rt: BarRuntime | None = None
+    typed: list[bool] = []
+
+    def on_change() -> None:  # the processing card's title was edited in place, once
+        if rt is not None and rt.state.running and not typed:
+            typed.append(True)
+            rt.handle(_job_key(rt, "title"), "Дейли с командой")
+
+    platform = _AskPlatform(None)
+    rt = BarRuntime(on_change=on_change, platform=platform, prefs_file=tmp_path / "bar.json")
+    rt.handle("start")
+    assert captured["started"].wait(timeout=10)
+    rt.handle("stop")
+    rt.join(timeout=20)
+    assert platform.asked == []
+    assert rt.state.last_result is not None
+    assert rt.state.last_result.parent.name.endswith("_Дейли с командой")
+
+
+# ── the title field ─────────────────────────────────────────────────────────────
+
+
+def _record(monkeypatch, tmp_path, *, before: str | None, during: str | None):
+    """Record once with a title typed before the start and/or while recording."""
+    import mnema.live.setup as setup_mod
+
+    captured: dict = {}
+    _patch_record(monkeypatch, tmp_path, captured)
+    monkeypatch.setattr(setup_mod.claude, "title_ex", lambda *a, **k: ("Модель", "cloud", None))
+    platform = _AskPlatform(None)
+    rt = BarRuntime(platform=platform, prefs_file=tmp_path / "bar.json")
+    rt.prefs.summary = False
+    if before is not None:
+        rt.handle("record_title", before)
+    rt.handle("start")
+    assert captured["started"].wait(timeout=10)
+    if during is not None:
+        rt.handle("record_title", during)
+    rt.handle("stop")
+    rt.join(timeout=20)
+    assert rt.state.last_result is not None
+    return rt, platform, rt.state.last_result.parent.name
+
+
+@pytest.mark.parametrize(
+    ("before", "during", "name"),
+    [
+        ("Дейли", None, "Дейли"),  # typed before the start
+        (None, "Планёрка", "Планёрка"),  # typed while recording
+        ("Дейли", "Дейли с командой", "Дейли с командой"),  # changed while recording
+    ],
+)
+def test_typed_title_names_the_recording_and_asks_nothing(
+    monkeypatch, tmp_path, before, during, name
+) -> None:
+    rt, platform, folder = _record(monkeypatch, tmp_path, before=before, during=during)
+    assert folder.endswith("_" + name)
+    assert platform.asked == []  # no title window after processing
+    assert rt.state.title == ""  # the next recording starts untitled
+
+
+def test_cleared_title_leaves_naming_to_the_model(monkeypatch, tmp_path) -> None:
+    """A title typed and then cleared while recording: the model names it, the window asks."""
+    rt, platform, folder = _record(monkeypatch, tmp_path, before="Дейли", during="")
+    assert folder.endswith("_Модель") and platform.asked == ["Модель"]
+
+
+def test_title_field_shows_the_typed_title_and_the_recording_section(tmp_path) -> None:
+    from mnema.bar.state import BarPrefs, Phase
+
+    prefs = BarPrefs(record_section="Grass")
+    panel = _panel(BarState(title="Дейли"), prefs=prefs)
+    assert panel.idle is not None and panel.idle.title is not None
+    field = panel.idle.title
+    assert (field.key, field.value, field.placeholder) == (
+        "record_title",
+        "Дейли",
+        "Придумает модель",
+    )
+    assert field.section == ""  # «Grass» is not a library section here: the root
+    recording = _panel(BarState(phase=Phase.RECORDING, title="Дейли"), prefs=prefs).recording
+    assert recording is not None and recording.title == field
+
+
+def test_engine_takes_the_typed_title(tmp_path, root) -> None:
+    """The app sends the field's text with its key; the next state shows it."""
+    out = _Out()
+    engine = _engine(tmp_path, root, out)
+    engine.run(io.StringIO(_line(ActionMsg(key="record_title", value="Дейли"))))
+    msgs = out.rest()
+    assert not [m for m in msgs if isinstance(m, AskMsg)]
+    states = [m for m in msgs if isinstance(m, StateMsg)]
+    assert states[-1].panel.idle.title.value == "Дейли"
+    assert engine.rt.state.title == "Дейли"

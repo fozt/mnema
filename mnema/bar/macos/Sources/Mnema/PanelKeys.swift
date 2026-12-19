@@ -45,6 +45,7 @@ enum PanelKey: Equatable {
 final class PanelKeys {
     weak var window: NSWindow?  // the panel window (WindowReader); other windows are left alone
     private var monitor: Any?
+    private var clicks: Any?
 
     /// A MenuBarExtra window grows by itself but never shrinks: when a filter leaves fewer
     /// recordings, the window is fitted to the panel with its top kept at the menu bar.
@@ -79,10 +80,43 @@ final class PanelKeys {
             }
             return result == .pass ? event : nil
         }
+        // a click outside the title being edited ends the edit (what was typed is kept); a click
+        // on one of its suggestions picks it
+        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self, weak store] event in
+            MainActor.assumeIsolated {
+                guard let self, let store, let window = self.window, event.window === window,
+                    store.titleEditing || store.renaming != nil
+                else { return }
+                if Self.inEditedField(event, window) || store.inSuggestions(Self.topLeft(event, window)) {
+                    return
+                }
+                window.makeFirstResponder(nil)
+            }
+            return event
+        }
     }
 
     func remove() {
         if let monitor { NSEvent.removeMonitor(monitor) }
+        if let clicks { NSEvent.removeMonitor(clicks) }
         monitor = nil
+        clicks = nil
+    }
+
+    /// The click lands in the text field that has the keyboard (its field editor's owner).
+    private static func inEditedField(_ event: NSEvent, _ window: NSWindow) -> Bool {
+        guard let editor = window.firstResponder as? NSTextView,
+            let field = editor.delegate as? NSView,
+            let content = window.contentView,
+            let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? .zero)
+        else { return false }
+        return hit === field || hit.isDescendant(of: field)
+    }
+
+    /// The click point from the top left of the window's content, as SwiftUI's global frames.
+    private static func topLeft(_ event: NSEvent, _ window: NSWindow) -> CGPoint {
+        let height = window.contentView?.bounds.height ?? 0
+        return CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
     }
 }

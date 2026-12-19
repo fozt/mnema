@@ -1,7 +1,7 @@
 {
   "type": "state",
   "panel": {
-    "version": 2,
+    "version": 3,
     "screen": "idle",
     "status": {
       "icon": "warning",
@@ -78,12 +78,47 @@
           "status": ""
         }
       ],
-      "section": null
+      "section": null,
+      "title": {
+        "key": "record_title",
+        "value": "",
+        "placeholder": "Придумает модель",
+        "section": "Работа"
+      }
     },
     "recording": null,
     "empty": "Записей пока нет",
     "cards": [],
     "sections": [],
+    "titles": [
+      {
+        "section": "Работа",
+        "titles": [
+          {
+            "title": "Дейли",
+            "count": 42
+          },
+          {
+            "title": "ИИ созвон",
+            "count": 3
+          },
+          {
+            "title": "Weekly team sync",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "section": "",
+        "titles": [
+          {
+            "title": "Release planning 2.0",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "view": null,
     "cleanup": null,
     "footer": [
       {

@@ -14,6 +14,7 @@ enum Metrics {
     static let small: CGFloat = 18  // a small in-row button and the row that holds it
     static let maxList: CGFloat = 520
     static let minList: CGFloat = 180
+    static let minPanel: CGFloat = 460  // the least height of an open panel with recordings
 }
 
 /// Height of the recordings list: fits the content, at most maxList and the screen edge, at least

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from ..i18n import _, using
 from .range_pick import LANGS
 
-VERSION = 2
+VERSION = 3
 FIXTURES = Path(__file__).parent / "macos" / "Fixtures"
 
 
@@ -75,12 +75,24 @@ class Source(BaseModel):
     status: str = ""  # "Off"
 
 
+class TitleField(BaseModel):
+    """The title of the next recording (idle) or of the one being made: typed or picked from the
+    section's titles (PanelModel.titles); empty — the model names the recording. The typed
+    title goes back as ActionMsg(key, value)."""
+
+    key: str
+    value: str = ""
+    placeholder: str
+    section: str = ""  # whose titles are suggested; empty: the library root
+
+
 class IdleView(BaseModel):
     start: Button
     sources: list[Source]
     # section of the next recording (CHOICE of record_section:<name>, empty: the root);
     # None: there are no sections
     section: SettingsField | None = None
+    title: TitleField | None = None
 
 
 class RecordingView(BaseModel):
@@ -89,6 +101,50 @@ class RecordingView(BaseModel):
     paused: bool = False
     sources: list[Source]
     buttons: list[Button]
+    title: TitleField | None = None
+
+
+class TitleChoice(BaseModel):
+    title: str
+    count: int  # recordings of the section with this title
+
+
+class SectionTitles(BaseModel):
+    """Titles of one section, frequent first, then recent: an empty field suggests those
+    repeated at least twice, a typed text all that contain it (Swift TitleSuggest)."""
+
+    section: str  # empty: the library root
+    titles: list[TitleChoice]
+
+
+class SummaryLine(BaseModel):
+    """A line of summary.txt in the panel: a paragraph, a point (its time "7:40", if any) or a
+    point under a point."""
+
+    kind: Literal["text", "point", "sub"]
+    text: str
+    at: str = ""
+
+
+class RecordView(BaseModel):
+    """A recording opened from the feed: its summary inside the panel. Copy is the app's own;
+    rename_key — the menu item the title pencil edits in place (ActionMsg with value)."""
+
+    id: str
+    back: Button
+    title: str
+    subtitle: str  # "Yesterday, 9:00 · 31 min · Grass"
+    rename_key: str | None = None
+    title_value: str = ""  # what the edited field starts with
+    lines: list[SummaryLine] = Field(default_factory=list)
+    text: str = ""  # summary.txt as is: what Copy puts on the clipboard
+    copy_title: str = ""  # "Copy"; empty: no summary to copy
+    detail: str = ""  # no summary: the recording's state or remark
+    detail_warn: bool = False
+    busy: bool = False
+    progress: float | None = None
+    buttons: list[Button] = Field(default_factory=list)  # under the summary
+    menu: list[Button] = Field(default_factory=list)  # the card's menu
 
 
 class Card(BaseModel):
@@ -102,7 +158,10 @@ class Card(BaseModel):
     status: str = ""  # "Not processed"
     warn: bool = False  # processing left remarks
     remarks: list[str] = Field(default_factory=list)
-    open_key: str | None = None  # click on the card: the recording folder
+    open_key: str | None = None  # click on the card: its summary in the panel (RecordView)
+    # the menu item that edits the title in place (ActionMsg with value); None: not renamed now
+    rename_key: str | None = None
+    title_value: str = ""  # what the edited field starts with; empty: named by its start time
     buttons: list[Button] = Field(default_factory=list)  # in the detail line, at most one
     menu: list[Button] = Field(default_factory=list)  # context menu
     detail: str = ""  # third line: state, gist or "No summary"; reasons go to the tooltip
@@ -186,6 +245,8 @@ class PanelModel(BaseModel):
     empty: str = Field(default_factory=lambda: _("No recordings yet"))
     cards: list[Card] = Field(default_factory=list)
     sections: list[str] = Field(default_factory=list)  # empty sections included
+    titles: list[SectionTitles] = Field(default_factory=list)
+    view: RecordView | None = None  # a recording opened from the feed: over the feed
     cleanup: Button | None = None
     footer: list[Button] = Field(default_factory=list)
     settings: SettingsModel
@@ -383,8 +444,11 @@ class QuitMsg(BaseModel):
 
 
 class ActionMsg(BaseModel):
+    """A press; value — what was typed with it (a title), None: a plain press."""
+
     type: Literal["action"] = "action"
     key: str
+    value: str | None = None
 
 
 class AnswerMsg(BaseModel):
@@ -716,6 +780,16 @@ def _with_move(menu: list[Button], d: str, section: str = "") -> list[Button]:
     return [*menu[:at], move, *menu[at:]]
 
 
+def _renamed(cards: list[Card]) -> list[Card]:
+    """rename_key: the card's "Rename…" (or "Set title…" of a running one) edits in place."""
+    for card in cards:
+        card.rename_key = next(
+            (b.key for b in card.menu if b.key.endswith((":rename", ":title"))), None
+        )
+        card.title_value = "" if card.title[:1].isdigit() or "," in card.title else card.title
+    return cards
+
+
 def _cards_sample() -> list[Card]:
     a = "00000000-0000-4000-8000-000000000001"
     d = "00000000-0000-4000-8000-000000000002"
@@ -728,95 +802,99 @@ def _cards_sample() -> list[Card]:
         "Обсудили сроки задач спринта: договорились сначала закончить тесты, а "
         "рефакторинг перенести на следующую неделю."
     )
-    return [
-        Card(
-            id=a,
-            section="Работа",
-            title="Weekly team sync",
-            subtitle="Сегодня, 9:15 · 14 мин",
-            gist=gist,
-            detail=gist,
-            tooltip=f"{gist}\nЯзык: русский",
-            open_key=f"record:{a}:folder",
-            menu=_with_move(
-                _menu(
+    return _renamed(
+        [
+            Card(
+                id=a,
+                section="Работа",
+                title="Weekly team sync",
+                subtitle="Сегодня, 9:15 · 14 мин",
+                gist=gist,
+                detail=gist,
+                tooltip=f"{gist}\nЯзык: русский",
+                open_key=f"record:{a}:view",
+                menu=_with_move(
+                    _menu(
+                        a,
+                        *opens,
+                        folder,
+                        rename,
+                        ("process", "Обработать заново…"),
+                        ("delete_audio", "Удалить звук"),
+                        ("delete_video", "Удалить видео"),
+                        trash,
+                        divider=("rename", "delete_audio"),
+                    ),
                     a,
-                    *opens,
-                    folder,
-                    rename,
-                    ("process", "Обработать заново…"),
-                    ("delete_audio", "Удалить звук"),
-                    ("delete_video", "Удалить видео"),
-                    trash,
-                    divider=("rename", "delete_audio"),
+                    "Работа",
                 ),
-                a,
-                "Работа",
             ),
-        ),
-        Card(
-            id=d,
-            title="Вчера, 13:05",
-            subtitle="3 ч 58 мин",
-            warn=True,
-            remarks=["Дневной лимит модели", "Без названия, без пересказа"],
-            detail="Без пересказа",
-            detail_warn=True,
-            tooltip="Дневной лимит модели\nБез названия, без пересказа\nЯзык: русский",
-            open_key=f"record:{d}:folder",
-            menu=_with_move(
-                _menu(
+            Card(
+                id=d,
+                title="Вчера, 13:05",
+                subtitle="3 ч 58 мин",
+                warn=True,
+                remarks=["Дневной лимит модели", "Без названия, без пересказа"],
+                detail="Без пересказа",
+                detail_warn=True,
+                tooltip="Дневной лимит модели\nБез названия, без пересказа\nЯзык: русский",
+                open_key=f"record:{d}:view",
+                menu=_with_move(
+                    _menu(
+                        d,
+                        opens[1],
+                        folder,
+                        rename,
+                        ("summarize", "Составить пересказ"),
+                        ("process", "Обработать заново…"),
+                        trash,
+                        divider=("rename", "trash"),
+                    ),
                     d,
-                    opens[1],
-                    folder,
-                    rename,
-                    ("summarize", "Составить пересказ"),
-                    ("process", "Обработать заново…"),
-                    trash,
-                    divider=("rename", "trash"),
                 ),
-                d,
             ),
-        ),
-        Card(
-            id=b,
-            title="Release planning 2.0",
-            subtitle="Вчера, 9:00 · 16 мин",
-            gist=("Agreed to ship 2.0 at the end of November and to fix the open bugs first."),
-            warn=True,
-            remarks=["Модель не ответила"],
-            detail=("Agreed to ship 2.0 at the end of November and to fix the open bugs first."),
-            tooltip=(
-                "Agreed to ship 2.0 at the end of November and to fix the open bugs "
-                "first.\nМодель не ответила\nЯзык: английский"
+            Card(
+                id=b,
+                title="Release planning 2.0",
+                subtitle="Вчера, 9:00 · 16 мин",
+                gist=("Agreed to ship 2.0 at the end of November and to fix the open bugs first."),
+                warn=True,
+                remarks=["Модель не ответила"],
+                detail=(
+                    "Agreed to ship 2.0 at the end of November and to fix the open bugs first."
+                ),
+                tooltip=(
+                    "Agreed to ship 2.0 at the end of November and to fix the open bugs "
+                    "first.\nМодель не ответила\nЯзык: английский"
+                ),
+                open_key=f"record:{b}:view",
+                menu=_with_move(
+                    _menu(b, *opens, folder, rename, trash, divider=("rename", "trash")), b
+                ),
             ),
-            open_key=f"record:{b}:folder",
-            menu=_with_move(
-                _menu(b, *opens, folder, rename, trash, divider=("rename", "trash")), b
-            ),
-        ),
-        Card(
-            id=u,
-            title="28 сент., 14:05",
-            subtitle="47 мин",
-            status="Не обработана",
-            detail="Не обработана",
-            detail_warn=True,
-            open_key=f"record:{u}:folder",
-            buttons=[Button(key=f"record:{u}:process", title="Обработать…")],
-            menu=_with_move(
-                _menu(
+            Card(
+                id=u,
+                title="28 сент., 14:05",
+                subtitle="47 мин",
+                status="Не обработана",
+                detail="Не обработана",
+                detail_warn=True,
+                open_key=f"record:{u}:view",
+                buttons=[Button(key=f"record:{u}:process", title="Обработать…")],
+                menu=_with_move(
+                    _menu(
+                        u,
+                        folder,
+                        ("process", "Обработать…"),
+                        rename,
+                        trash,
+                        divider=("process", "trash"),
+                    ),
                     u,
-                    folder,
-                    ("process", "Обработать…"),
-                    rename,
-                    trash,
-                    divider=("process", "trash"),
                 ),
-                u,
             ),
-        ),
-    ]
+        ]
+    )
 
 
 def _sources(*, recording: bool, paused: bool = False) -> list[Source]:
@@ -903,7 +981,7 @@ def _processing_cards() -> list[Card]:
         subtitle="42 мин",
         status="Распознаю речь… 40\u00a0%",
         detail="Распознаю речь… 40\u00a0%",
-        open_key=f"record:{r}:folder",
+        open_key=f"record:{r}:view",
         busy=True,
         progress=0.4,
         menu=[
@@ -924,7 +1002,7 @@ def _processing_cards() -> list[Card]:
         subtitle="8 мин",
         status="В очереди",
         detail="В очереди",
-        open_key=f"record:{q}:folder",
+        open_key=f"record:{q}:view",
         menu=_with_move(
             _menu(
                 q,
@@ -937,13 +1015,70 @@ def _processing_cards() -> list[Card]:
             q,
         ),
     )
-    return [waiting, running]
+    return _renamed([waiting, running])
+
+
+_TITLES = [
+    SectionTitles(
+        section="Работа",
+        titles=[
+            TitleChoice(title="Дейли", count=42),
+            TitleChoice(title="ИИ созвон", count=3),
+            TitleChoice(title="Weekly team sync", count=1),
+        ],
+    ),
+    SectionTitles(section="", titles=[TitleChoice(title="Release planning 2.0", count=1)]),
+]
+
+
+def _title(value: str = "") -> TitleField:
+    return TitleField(
+        key="record_title", value=value, placeholder="Придумает модель", section="Работа"
+    )
+
+
+def _view() -> RecordView:
+    """The first sample card opened in the panel: its summary by points."""
+    a = "00000000-0000-4000-8000-000000000001"
+    text = (
+        "Обсудили сроки задач спринта: договорились сначала закончить тесты.\n\n"
+        "- [0:00] Тесты\n  - Закончить до среды\n  - Покрыть экспорт\n"
+        "- [7:40] Рефакторинг\n  - Перенести на следующую неделю\n"
+    )
+    card = _cards_sample()[0]
+    return RecordView(
+        id=a,
+        back=Button(key="view_close", title="Записи", symbol="chevron.left"),
+        title=card.title,
+        subtitle="Сегодня, 9:15 · 14 мин · Работа",
+        rename_key=card.rename_key,
+        title_value=card.title_value,
+        lines=[
+            SummaryLine(
+                kind="text",
+                text="Обсудили сроки задач спринта: договорились сначала закончить тесты.",
+            ),
+            SummaryLine(kind="point", text="Тесты", at="0:00"),
+            SummaryLine(kind="sub", text="Закончить до среды"),
+            SummaryLine(kind="sub", text="Покрыть экспорт"),
+            SummaryLine(kind="point", text="Рефакторинг", at="7:40"),
+            SummaryLine(kind="sub", text="Перенести на следующую неделю"),
+        ],
+        text=text.strip(),
+        copy_title="Копировать",
+        buttons=[
+            Button(key=f"record:{a}:transcript", title="Расшифровка"),
+            Button(key=f"record:{a}:folder", title="Папка"),
+        ],
+        menu=card.menu,
+    )
 
 
 def _panel(**kw: Any) -> PanelModel:
     base: dict[str, Any] = {
         "where": "Дом",
         "where_state": "ok",
+        "titles": _TITLES,
         "cards": _cards_sample(),
         "footer": _footer(),
         "settings": _settings_sample(),
@@ -981,6 +1116,7 @@ def _recording(paused: bool) -> PanelModel:
             paused=paused,
             sources=_sources(recording=True, paused=paused),
             buttons=buttons,
+            title=_title("Дейли"),
         ),
     )
 
@@ -1068,6 +1204,7 @@ def _samples() -> dict[str, BaseModel]:
     idle = IdleView(
         start=Button(key="start", title="Начать запись", role=Role.PRIMARY, symbol="record.circle"),
         sources=_sources(recording=False),
+        title=_title(),
     )
     section = SettingsField(
         kind=FieldKind.CHOICE,
@@ -1134,6 +1271,9 @@ def _samples() -> dict[str, BaseModel]:
                     )
                 ],
             )
+        ),
+        "out-state-view": StateMsg(  # a recording opened from the feed: its summary
+            panel=_panel(screen="idle", status=StatusItem(icon="idle"), idle=idle, view=_view())
         ),
         "out-state-recording": StateMsg(panel=_recording(paused=False)),
         "out-state-paused": StateMsg(panel=_recording(paused=True)),
@@ -1265,6 +1405,7 @@ def _samples() -> dict[str, BaseModel]:
         "out-screen-stop": ScreenMsg(op="stop"),
         "out-quit": QuitMsg(),
         "in-action": ActionMsg(key="start"),
+        "in-action-title": ActionMsg(key="record_title", value="Дейли"),
         "in-form-submit": FormEventMsg(id=7, rev=3, op=FormOp.SUBMIT, values=_SUBMITTED),
         "in-form-force": FormEventMsg(id=7, rev=4, op=FormOp.FORCE, values=_SUBMITTED),
         "in-form-model": FormEventMsg(

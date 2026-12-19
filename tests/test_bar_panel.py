@@ -409,8 +409,8 @@ def _menu(card) -> list[tuple[str, str, bool]]:
     return [(b.key.rsplit(":", 1)[-1], b.title, b.divider) for b in card.menu]
 
 
-def test_card_click_opens_its_folder_and_tooltip_names_language(tmp_path) -> None:
-    """A click on any card opens the recording's folder; the language of the last processing
+def test_card_click_opens_its_summary_and_tooltip_names_language(tmp_path) -> None:
+    """A click on any card opens the recording in the panel; the language of the last processing
     is in the tooltip, not an inactive menu item."""
     cards = [
         _card(tmp_path / "a", title="Дейли", languages=["ru"], gist="Суть.", has_summary=True),
@@ -419,7 +419,7 @@ def test_card_click_opens_its_folder_and_tooltip_names_language(tmp_path) -> Non
         _card(tmp_path / "d", has_text=False, state=RecordState.NO_SPEECH),
     ]
     shown = _panel(cards=cards).cards
-    assert [c.open_key for c in shown] == [_key(tmp_path / n, "folder") for n in "abcd"]
+    assert [c.open_key for c in shown] == [_key(tmp_path / n, "view") for n in "abcd"]
     assert [c.tooltip for c in shown] == [
         "Суть.\nЯзык: русский", "Язык: русский и английский", "", "",
     ]  # fmt: skip
@@ -553,7 +553,7 @@ def test_card_of_unreachable_server_offers_retry_and_choice(tmp_path) -> None:
             if folder == raw
             else (_key(folder, "transcript"), "Открыть расшифровку", True),
         ]
-        assert card.menu[-1].title == "Удалить запись" and card.open_key == _key(folder, "folder")
+        assert card.menu[-1].title == "Удалить запись" and card.open_key == _key(folder, "view")
     assert (down.title, down.subtitle) == ("Сегодня, 9:15", "14 мин")
     assert down.remarks == []  # the "server unavailable" remark is already on the line
     assert "choose_server" not in [b.key for b in [*other.buttons, *other.menu]]

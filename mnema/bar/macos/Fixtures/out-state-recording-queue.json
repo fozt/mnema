@@ -1,7 +1,7 @@
 {
   "type": "state",
   "panel": {
-    "version": 2,
+    "version": 3,
     "screen": "recording",
     "status": {
       "icon": "warning",
@@ -111,7 +111,13 @@
           "divider": false,
           "children": []
         }
-      ]
+      ],
+      "title": {
+        "key": "record_title",
+        "value": "Дейли",
+        "placeholder": "Придумает модель",
+        "section": "Работа"
+      }
     },
     "empty": "Записей пока нет",
     "cards": [
@@ -124,7 +130,9 @@
         "status": "Распознаю речь… 40 %",
         "warn": false,
         "remarks": [],
-        "open_key": "record:00000000-0000-4000-8000-000000000005:folder",
+        "open_key": "record:00000000-0000-4000-8000-000000000005:view",
+        "rename_key": "record:00000000-0000-4000-8000-000000000005:title",
+        "title_value": "",
         "buttons": [],
         "menu": [
           {
@@ -210,7 +218,9 @@
         "status": "",
         "warn": false,
         "remarks": [],
-        "open_key": "record:00000000-0000-4000-8000-000000000001:folder",
+        "open_key": "record:00000000-0000-4000-8000-000000000001:view",
+        "rename_key": "record:00000000-0000-4000-8000-000000000001:rename",
+        "title_value": "Weekly team sync",
         "buttons": [],
         "menu": [
           {
@@ -365,7 +375,9 @@
           "Дневной лимит модели",
           "Без названия, без пересказа"
         ],
-        "open_key": "record:00000000-0000-4000-8000-000000000002:folder",
+        "open_key": "record:00000000-0000-4000-8000-000000000002:view",
+        "rename_key": "record:00000000-0000-4000-8000-000000000002:rename",
+        "title_value": "",
         "buttons": [],
         "menu": [
           {
@@ -497,7 +509,9 @@
         "remarks": [
           "Модель не ответила"
         ],
-        "open_key": "record:00000000-0000-4000-8000-000000000003:folder",
+        "open_key": "record:00000000-0000-4000-8000-000000000003:view",
+        "rename_key": "record:00000000-0000-4000-8000-000000000003:rename",
+        "title_value": "Release planning 2.0",
         "buttons": [],
         "menu": [
           {
@@ -616,7 +630,9 @@
         "status": "Не обработана",
         "warn": false,
         "remarks": [],
-        "open_key": "record:00000000-0000-4000-8000-000000000004:folder",
+        "open_key": "record:00000000-0000-4000-8000-000000000004:view",
+        "rename_key": "record:00000000-0000-4000-8000-000000000004:rename",
+        "title_value": "",
         "buttons": [
           {
             "key": "record:00000000-0000-4000-8000-000000000004:process",
@@ -729,6 +745,35 @@
       }
     ],
     "sections": [],
+    "titles": [
+      {
+        "section": "Работа",
+        "titles": [
+          {
+            "title": "Дейли",
+            "count": 42
+          },
+          {
+            "title": "ИИ созвон",
+            "count": 3
+          },
+          {
+            "title": "Weekly team sync",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "section": "",
+        "titles": [
+          {
+            "title": "Release planning 2.0",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "view": null,
     "cleanup": null,
     "footer": [
       {

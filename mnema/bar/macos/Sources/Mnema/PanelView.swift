@@ -15,7 +15,11 @@ struct PanelView: View {
             } else if store.engineDown {
                 EngineDownScreen(store: store)
             } else if let panel = store.panel {
-                PanelContent(panel: panel, store: store)
+                if let view = panel.view {
+                    RecordScreen(view: view, store: store)
+                } else {
+                    PanelContent(panel: panel, store: store)
+                }
             } else {
                 ProgressView()
                     .controlSize(.small)
@@ -24,7 +28,18 @@ struct PanelView: View {
             }
         }
         .frame(width: Metrics.width)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { store.keys.fit(height: $0) }
+        .frame(height: store.panelHeight, alignment: .top)  // one height while the panel is open
+        .overlayPreferenceValue(EditedField.self) { anchor in
+            if let anchor {  // the suggestions of the edited title, over everything
+                GeometryReader { proxy in
+                    SuggestionOverlay(store: store, field: proxy[anchor], room: proxy.size)
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            store.lockHeight(height)
+            store.keys.fit(height: store.panelHeight ?? height)
+        }
         .background(WindowReader(keys: store.keys))
         .onAppear { store.panelVisible(true) }
         .onDisappear { store.panelVisible(false) }
@@ -67,6 +82,7 @@ private struct PanelContent: View {
         }
         .padding(.top, 12)
         .padding(.bottom, 8)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -250,6 +266,7 @@ private struct IdleScreen: View {
                 ForEach(idle.sources) { SourceToggle(source: $0, store: store) }
             }
             if let section = idle.section { FieldRow(field: section, symbol: "folder", store: store) }
+            if let title = idle.title { TitleRow(field: title, store: store) }
         }
         .padding(.horizontal, Metrics.inset)
     }
@@ -282,6 +299,11 @@ private struct RecordingScreen: View {
             }
             .frame(height: 32)
             .padding(.horizontal, Metrics.inset)
+            if let title = recording.title {
+                TitleRow(field: title, store: store)
+                    .padding(.horizontal, Metrics.inset)
+                    .padding(.top, 4)
+            }
             VStack(spacing: 4) {
                 ForEach(recording.sources) {
                     SourceRow(source: $0, paused: recording.paused, store: store)
@@ -480,7 +502,9 @@ private struct RecordList: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.content = $0 }
                 .padding(.bottom, scrolls ? 8 : 0)  // at the end of scrolling the last row is off the edge
             }
-            .frame(height: height)
+            // a locked panel: the list takes what is left; before that, as much as it needs
+            .frame(height: store.panelHeight == nil ? height : nil)
+            .frame(maxHeight: .infinity, alignment: .top)
             .onChange(of: height, initial: true) { store.listHeight = height }
         }
     }
@@ -494,7 +518,7 @@ private struct RecordList: View {
     private var scrolls: Bool { heights.content > height }
 }
 
-/// A recording; a click opens its folder. Title, date and length, then a detail line with the state,
+/// A recording; a click opens it in the panel. Title, date and length, then a detail line with the state,
 /// gist or a remark, holding a button when the recording awaits an action; while processing, the
 /// step is in detail with a bar below. Everything else is in the context menu.
 private struct CardRow: View {
@@ -504,6 +528,25 @@ private struct CardRow: View {
     @StateObject private var inline = Width()
 
     var body: some View {
+        if store.renaming == card.id, card.renameKey != nil {
+            VStack(alignment: .leading, spacing: 2) {  // the row's lines, the title line edited
+                InlineTitleEditor(font: .systemFont(ofSize: 13, weight: .medium), store: store)
+                Text(store.subtitle(card)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                if !card.detail.isEmpty {
+                    Text(card.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(height: Metrics.small, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, Metrics.rowInset)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 6))
+        } else {
+            row
+        }
+    }
+
+    @ViewBuilder private var row: some View {
         let button = card.buttons.first
         let detail = card.detail
         let detailWarn = card.detailWarn
@@ -565,26 +608,10 @@ private struct CardRow: View {
         .onHover { hover.on = $0 }
         .help(card.tooltip)
         .contextMenu {
-            ForEach(card.menu) { item in
-                if item.divider { Divider() }
-                if !item.children.isEmpty {
-                    Menu(item.title) {  // Move to section: the recording's section is checked
-                        ForEach(item.children) { child in
-                            if child.divider { Divider() }  // Language, Move to section
-                            if let checked = child.checked {
-                                Toggle(child.title, isOn: Binding(get: { checked }, set: { _ in store.send(child.key) }))
-                                    .disabled(!child.enabled)
-                            } else {
-                                Button(child.title) { store.send(child.key) }.disabled(!child.enabled)
-                            }
-                        }
-                    }
-                    .disabled(!item.enabled)
-                } else {
-                    Button(item.title, role: item.role == .destructive ? .destructive : nil) {
-                        store.send(item.key)
-                    }
-                    .disabled(!item.enabled)
+            MenuItems(items: card.menu, renameKey: card.renameKey, store: store) {
+                if let key = card.renameKey {
+                    store.beginRename(
+                        RenameTarget(id: card.id, key: key, original: card.titleValue, section: card.section))
                 }
             }
         }
@@ -592,7 +619,7 @@ private struct CardRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(card.title)
         .accessibilityValue(spoken.filter { !$0.isEmpty }.joined(separator: ", "))
-        .accessibilityHint(L("Opens the recording folder"))
+        .accessibilityHint(L("Opens the recording summary"))
         .accessibilityAction { if let key = card.openKey { store.send(key) } }
         .accessibilityActions {
             ForEach(card.actions) { item in

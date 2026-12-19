@@ -54,7 +54,7 @@ button = next(w for w in walk(window.scroll)
               if isinstance(w, Gtk.Button) and w.get_label() == "План")
 button.clicked()
 window.cleanup.clicked()
-assert events == ["open:a", "cleanup"]
+assert events == ["record:a:folder", "cleanup"]  # a click opens the folder
 window.search.set_text("Невидимое")
 window.search.emit("search-changed")
 assert "Ничего не найдено" in labels()

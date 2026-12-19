@@ -50,10 +50,20 @@ struct Source: Codable, Hashable, Identifiable {
     var id: String { label }
 }
 
+/// The title of the next recording or of the one being made; empty: the model names it. The
+/// typed text goes back as `.action(key:value:)`.
+struct TitleField: Codable, Hashable {
+    var key: String
+    var value: String
+    var placeholder: String
+    var section: String  // whose titles are suggested (PanelModel.titles)
+}
+
 struct IdleView: Codable, Hashable {
     var start: ButtonModel
     var sources: [Source]
     var section: SettingsField?  // Section of a new recording; nil when there are no sections
+    var title: TitleField?
 }
 
 struct RecordingView: Codable, Hashable {
@@ -62,6 +72,49 @@ struct RecordingView: Codable, Hashable {
     var paused: Bool
     var sources: [Source]
     var buttons: [ButtonModel]
+    var title: TitleField?
+}
+
+struct TitleChoice: Codable, Hashable, Identifiable {
+    var title: String
+    var count: Int  // recordings of the section with this title
+    var id: String { title }
+}
+
+/// A section's titles, frequent first, then recent (TitleSuggest picks what to show).
+struct SectionTitles: Codable, Hashable {
+    var section: String
+    var titles: [TitleChoice]
+}
+
+/// A summary.txt line: a paragraph, a point (its time, if any) or a point under a point.
+struct SummaryLine: Codable, Hashable {
+    enum Kind: String, Codable, Hashable {
+        case text, point, sub
+    }
+
+    var kind: Kind
+    var text: String
+    var at: String
+}
+
+/// A recording opened from the feed: its summary in the panel.
+struct RecordView: Codable, Hashable {
+    var id: String
+    var back: ButtonModel
+    var title: String
+    var subtitle: String
+    var renameKey: String?  // the title pencil edits in place
+    var titleValue: String
+    var lines: [SummaryLine]
+    var text: String  // what Copy puts on the clipboard
+    var copyTitle: String  // empty: nothing to copy
+    var detail: String  // no summary: the state or a remark
+    var detailWarn: Bool
+    var busy: Bool
+    var progress: Double?
+    var buttons: [ButtonModel]
+    var menu: [ButtonModel]
 }
 
 struct Card: Codable, Hashable, Identifiable {
@@ -73,7 +126,9 @@ struct Card: Codable, Hashable, Identifiable {
     var status: String
     var warn: Bool
     var remarks: [String]
-    var openKey: String?  // click: the recording folder
+    var openKey: String?  // click: the recording's summary in the panel
+    var renameKey: String?  // the menu item that edits the title in place
+    var titleValue: String  // what the edited field starts with; empty: named by its start time
     var buttons: [ButtonModel]  // a button in the detail line, at most one
     var menu: [ButtonModel]
     var detail: String  // third line: state, gist or a remark
@@ -167,6 +222,8 @@ struct PanelModel: Codable, Hashable {
     var empty: String
     var cards: [Card]
     var sections: [String]
+    var titles: [SectionTitles]
+    var view: RecordView?  // a recording opened from the feed, over it
     var cleanup: ButtonModel?
     var footer: [ButtonModel]
     var settings: SettingsModel
@@ -400,7 +457,7 @@ enum JSONValue: Codable, Hashable {
 
 /// App → engine.
 enum Incoming: Encodable, Hashable {
-    case action(key: String)
+    case action(key: String, value: String? = nil)  // value: the text typed with the press
     case answer(id: Int, value: JSONValue)
     case formEvent(id: Int, rev: Int, op: String, values: [String: String])
     case panel(open: Bool)
@@ -412,9 +469,10 @@ enum Incoming: Encodable, Hashable {
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
         switch self {
-        case .action(let key):
+        case .action(let key, let value):
             try c.encode("action", forKey: .type)
             try c.encode(key, forKey: .key)
+            try c.encode(value, forKey: .value)
         case .answer(let id, let value):
             try c.encode("answer", forKey: .type)
             try c.encode(id, forKey: .id)
@@ -452,7 +510,7 @@ enum Incoming: Encodable, Hashable {
 
 enum Wire {
     /// = protocol.VERSION; a newer engine (updated without `mnema-bar install`) shows App is out of date.
-    static let version = 2
+    static let version = 3
 
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()

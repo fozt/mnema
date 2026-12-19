@@ -169,9 +169,9 @@ def test_card_actions_follow_finder_move_and_rename_dialog_re_resolves_identity(
     folder, id = record(root)
     panel = panel_model(rt.state, rt.prefs, MenuEnv(), library(root).cards, SettingsModel(tabs=[]))
     card = panel.cards[0]
-    assert card.open_key == f"record:{id}:folder"  # a click opens the recording folder
+    assert card.open_key == f"record:{id}:view"  # a click opens the recording in the panel
     renamed = folder.rename(root / "New name")
-    rt.handle(card.open_key)
+    rt.handle(f"record:{id}:folder")
     rt.handle(f"record:{id}:transcript")
     assert platform.opened == [renamed, renamed / "transcript.txt"]
     rt.handle(f"record:{id}:rename")

@@ -536,7 +536,8 @@ def test_engine_children_do_not_read_the_protocol(tmp_path) -> None:
         assert proc.stdin is not None
         try:
             first = OUTGOING.validate_json(proc.stdout.readline())
-            proc.stdin.write(_line(ActionMsg(key=first.panel.cards[0].open_key)))
+            folder = next(b.key for b in first.panel.cards[0].menu if b.key.endswith(":folder"))
+            proc.stdin.write(_line(ActionMsg(key=folder)))
             proc.stdin.flush()
             deadline = time.monotonic() + 30
             while not read.exists() and time.monotonic() < deadline:
