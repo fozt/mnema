@@ -115,6 +115,17 @@ WeSpeaker speaker embedding on CoreML:
   (https://huggingface.co/pyannote/speaker-diarization-community-1) by pyannote; the repository
   also credits BUT Speech@FIT.
   License: CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/
+  Citations kept from the repository's README
+  (https://huggingface.co/FluidInference/speaker-diarization-coreml#citations):
+  - Alexis Plaquet, Hervé Bredin. Powerset multi-class cross entropy loss for neural speaker
+    diarization. Proc. INTERSPEECH 2023.
+  - Hongji Wang, Chengdong Liang, Shuai Wang, Zhengyang Chen, Binbin Zhang, Xu Xiang, Yanlei
+    Deng, Yanmin Qian. Wespeaker: A research and production oriented speaker embedding learning
+    toolkit. ICASSP 2023, IEEE International Conference on Acoustics, Speech and Signal
+    Processing, pp. 1-5. IEEE, 2023.
+  - Federico Landini, Ján Profant, Mireia Diez, Lukáš Burget. Bayesian HMM clustering of
+    x-vector sequences (VBx) in speaker diarization: theory, implementation and analysis on
+    standard tasks. Computer Speech & Language, 2022.
 """
 
 

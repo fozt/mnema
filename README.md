@@ -347,18 +347,19 @@ recording made with the microphone only, such as a call on the speaker without h
 `mic 1:`, `mic 2:`. A track with one person keeps its plain label. Up to 8 people per track are
 told apart; with more, two of them may come out as one.
 
-On a Mac that recognizes on its own, turning the setting on downloads the speaker model
-(214 MB), so a recording never waits for a download. If the model is missing, the recording is
-processed without it and its card says so. A server downloads its copy with the first such
-recording. Linux and the phone have the same setting; their recordings are processed by the
-server.
+On a Mac that processes recordings itself (*On this Mac*, or any choice with no server
+connected), turning the setting on downloads the speaker model (214 MB), so a recording never
+waits for a download. If the model is missing, the recording is processed without it and its
+card says so. A server downloads its copy with the first such recording. Linux and the phone have
+the same setting; their recordings are processed by the server.
 
 **Names.** Where the call makes a name clear (someone is addressed by name and answers, or
 introduces themselves), the summary model puts the name in place of the number:
 `[5:55] Valery:`. Each speaker also gets a voiceprint, and a voice heard in earlier recordings of
 the same section gets its name back by itself. Voices are matched within a section (a folder in
-`~/mnema`); recordings at the top of the library form their own group. A speaker nobody could name
-keeps the number. Nothing needs labeling by hand.
+`~/mnema`); recordings at the top of the library form their own group. Names by voice need the
+Mac or Linux app: phone recordings get numbers and the names from the summary. A speaker nobody
+could name keeps the number. Nothing needs labeling by hand.
 
 Voiceprints and names are kept in the recording's `.mnema-meta.json` in your library, so they
 sync with the recordings and are stored nowhere else.
