@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from mnema.live import meta, voices
 from mnema.live.meta import Run, SpeakerEntry
@@ -135,3 +136,12 @@ def test_me_is_given_only_on_the_mic_track() -> None:
 
     assert voices.match(found, MODEL, known, track="mic") == {"mic 1": voices.ME}
     assert voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system") == {}
+
+
+@pytest.mark.parametrize("bad", [np.inf, -np.inf, np.nan])
+def test_a_voiceprint_with_infinities_or_nan_is_no_voiceprint(bad: float) -> None:
+    broken = VALERY.astype("<f2")
+    broken[3] = bad
+
+    assert voices._decode(base64.b64encode(broken.tobytes()).decode("ascii")) is None
+    assert voices._decode(_enc(VALERY)) is not None

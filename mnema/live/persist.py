@@ -7,29 +7,34 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..core.models import Segment, Transcript
+from ..core.speakers import named
 from .models import LiveResult, Track
 
 if TYPE_CHECKING:
     from ..llm.claude import SummaryBlock
 
 
-def _transcript(tracks: list[Track], language: str | None) -> Transcript:
+def _transcript(
+    tracks: list[Track], language: str | None, names: Mapping[str, str] = {}
+) -> Transcript:
     segments: list[Segment] = sorted(
         (s for t in tracks for s in t.committed), key=lambda s: s.start
     )
+    if names:
+        segments = [s.model_copy(update={"speaker": named(s.speaker, names)}) for s in segments]
     text = " ".join(s.text.strip() for s in segments)
     return Transcript(text=text, segments=segments, language=language)
 
 
-def dialogue_text(tracks: list[Track], language: str | None) -> str:
+def dialogue_text(tracks: list[Track], language: str | None, names: Mapping[str, str] = {}) -> str:
     """All tracks interleaved by time, with a speaker label at every change of turn: the
-    transcript.txt form."""
-    return _transcript(tracks, language).with_speakers(timed=True)
+    transcript.txt form. names: speaker label → name, written instead of the label."""
+    return _transcript(tracks, language, names).with_speakers(timed=True)
 
 
 def _umask() -> int:
@@ -59,9 +64,10 @@ def write_transcript(
     tracks: list[Track],
     base: Path,
     language: str | None,
+    names: Mapping[str, str] = {},
 ) -> Path | None:
-    """Replace transcript.txt atomically."""
-    body = dialogue_text(tracks, language)
+    """Replace transcript.txt atomically; names: speaker label → name."""
+    body = dialogue_text(tracks, language, names)
     if not body.strip():
         return None
     txt = base / "transcript.txt"
@@ -129,6 +135,7 @@ def save(
     translation: str | None = None,
     language: str | None = None,
     keep_transcript: bool = False,
+    names: Mapping[str, str] = {},
 ) -> LiveResult:
     """Write transcript.txt (and translation.md) into `base`; return a LiveResult with the paths.
 
@@ -141,7 +148,10 @@ def save(
     """
     base.mkdir(parents=True, exist_ok=True)
     early = base / "transcript.txt"
-    txt = early if keep_transcript and early.exists() else write_transcript(tracks, base, language)
+    if keep_transcript and early.exists():
+        txt: Path | None = early
+    else:
+        txt = write_transcript(tracks, base, language, names)
 
     translation_md: Path | None = None
     if translation:

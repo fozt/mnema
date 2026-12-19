@@ -194,6 +194,8 @@ def process_recording(root: Path, values: dict, on: Progress) -> dict:
         translate=params.translate,
         summary_lang=params.summary_lang,
         summary_hint=params.summary_hint,
+        speakers=params.speakers,
+        voices=params.voices,
         runner=None,
         mix_audio=False,
     )

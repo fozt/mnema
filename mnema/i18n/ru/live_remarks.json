@@ -105,5 +105,7 @@
   "the OpenAI recognition key is disabled": "ключ OpenAI для распознавания отключён",
   "Replace the OpenAI recognition key {where} and process the recording again": "Замените ключ OpenAI для распознавания {where} и обработайте запись ещё раз",
   "OpenAI key rejected": "Ключ OpenAI не подошёл",
-  "track “{source}” not recognized": "дорожка «{source}» не распознана"
+  "track “{source}” not recognized": "дорожка «{source}» не распознана",
+  "Speakers were not told apart: the model is not downloaded": "Собеседники не разделены: модель не скачана",
+  "Speakers were not told apart": "Собеседники не разделены"
 }

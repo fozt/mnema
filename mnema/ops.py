@@ -27,6 +27,7 @@ from . import core as _mc
 from .core.base import LANG_NAMES, MediaError, Progress, phased, tool
 from .i18n import _
 from .library.models import FileName
+from .live.meta import SpeakerEntry
 from .llm import claude as _claude
 from .llm.errors import human_reason
 
@@ -161,6 +162,7 @@ def admit(spec: OpSpec, values: dict) -> dict:
 
 # extra="forbid": a typo in a parameter is refused, not silently dropped.
 _STRICT = {"extra": "forbid"}
+VOICES_LIMIT = 500  # known voiceprints a recording job carries: the section's newest
 
 
 class TranscribeParams(BaseModel):
@@ -267,6 +269,7 @@ class _RecordingFinalization(_RecordingBase):
     lang: str | None = None
     summary: bool = True
     recording_error: str | None = Field(default=None, max_length=500)
+    speakers: bool = False  # tell the speakers of one track apart; a client sends it only on
 
     @field_validator("user_title")
     @classmethod
@@ -303,6 +306,8 @@ class RecordingParams(_RecordingFinalization):
     silent_reason: dict[Literal["system"], Literal["blocked", "none"]] = Field(default_factory=dict)
     tracks: dict[str, str] = Field(default_factory=dict)
     partial: bool = False  # a track failed: True keeps the others' text, False fails without files
+    # named voiceprints of the recording's section in the client's library (with speakers)
+    voices: list[SpeakerEntry] = Field(default_factory=list, max_length=VOICES_LIMIT)
 
 
 class RecordingSummaryParams(_RecordingFinalization):

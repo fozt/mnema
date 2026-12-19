@@ -428,6 +428,24 @@ def node_no_model() -> Remark:
     )
 
 
+_NOT_TOLD_APART = "Speakers were not told apart"
+
+
+def speakers_no_model() -> Remark:
+    """Telling speakers apart is on, but the model is not on this Mac: processing never fetches
+    it, the transcript keeps one label per track."""
+    return Remark(
+        step=Step.ASR,
+        cause=_("Speakers were not told apart: the model is not downloaded"),
+        short=_(_NOT_TOLD_APART),
+    )
+
+
+def speakers_failed() -> Remark:
+    """Telling speakers apart failed (the cause is in the log): one label per track."""
+    return Remark(step=Step.ASR, cause=_(_NOT_TOLD_APART), short=_(_NOT_TOLD_APART))
+
+
 def asr_no_speech(label: str, *, live_kept: bool) -> Remark:
     """Recognition heard no speech where the draft had some (or all of it was silence): an
     empty track, not a failure."""

@@ -428,6 +428,15 @@ def _execute(operation: str, payload: dict, on: Progress) -> Any:
             if gigaam.downloaded():
                 gigaam.model()
             value = None
+        elif operation == "diarize":
+            from .nemotron import OnnxNemotron
+
+            return {"turns": OnnxNemotron().turns(Path(payload["wav"]), on=on)}
+        elif operation == "voices":
+            from .voiceprint import OnnxVoices
+
+            groups = [[(s, e) for s, e in group] for group in payload["groups"]]
+            return {"voices": OnnxVoices().voices(Path(payload["wav"]), groups)}
         else:
             raise MediaError(
                 _("Unknown recognition process operation: {operation}", operation=operation)

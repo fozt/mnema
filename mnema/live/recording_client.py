@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .. import ops
 from ..client import KeyTaken, MnemaClient, ServerError, UploadMissing
+from ..config import library_root
 from ..core import base as _base
 from ..core.base import MediaError, Progress, noop
 from ..i18n import _
@@ -43,6 +44,7 @@ from .naming import (
 )
 from .persist import _atomic_bytes, summary_hint
 from .setup import PROCESSING_MARK
+from .voices import section_voices
 
 _STOP_WAIT_S = 120.0  # cancelling on the node is cooperative: the model stops at its next answer
 _RENEWALS = 1  # how many times a job is resubmitted on its own, with the same uploads
@@ -714,6 +716,8 @@ def recover_on_node(
     }
     if config.speakers:  # only when there is one: an older server refuses the unknown field
         values["speakers"] = True
+        if known := section_voices(work, library_root())[-ops.VOICES_LIMIT :]:
+            values["voices"] = [entry.model_dump(mode="json") for entry in known]
     if summary_at is not None:  # recognition only: the model steps are the server's
         values |= {"summary": False, "retitle": False}
     elif config.translate:
