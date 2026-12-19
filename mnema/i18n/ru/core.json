@@ -50,6 +50,7 @@
   "Downloading the recognition model, only the first time…": "Скачиваю модель распознавания, только в первый раз…",
   "Recognizing…": "Распознаю…",
   "Loading the recognition model…": "Загружаю модель распознавания…",
+  "Telling speakers apart…": "Разделяю собеседников…",
   "Looking for speech…": "Ищу речь…",
   "Unknown backend: {name} ({allowed})": "Неизвестный backend: {name} ({allowed})",
   "No transcription engine is installed: install the full extra (uv sync --extra full) or set a runner (--runner/MNEMA_RUNNER).": "Нет установленного движка транскрибации: поставьте extra full (uv sync --extra full) или задайте раннер (--runner/MNEMA_RUNNER).",
