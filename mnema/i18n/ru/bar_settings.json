@@ -133,5 +133,7 @@
   "Address": "Адрес",
   "Any service with an OpenAI-compatible API": "Подойдёт любой сервис с API, совместимым с OpenAI",
   "A model name is required": "Нужно название модели",
-  "The server is older than this app. Update the server": "На сервере старая версия Mnema. Обновите сервер"
+  "The server is older than this app. Update the server": "На сервере старая версия Mnema. Обновите сервер",
+  "Tell speakers apart": "Разделять собеседников",
+  "Speaker model": "Модель собеседников"
 }

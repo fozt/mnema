@@ -712,6 +712,8 @@ def recover_on_node(
         "retitle": retitle,
         "user_title": own_title(work),
     }
+    if config.speakers:  # only when there is one: an older server refuses the unknown field
+        values["speakers"] = True
     if summary_at is not None:  # recognition only: the model steps are the server's
         values |= {"summary": False, "retitle": False}
     elif config.translate:

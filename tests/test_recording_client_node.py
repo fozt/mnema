@@ -280,3 +280,28 @@ def test_record_waiting_on_the_node_is_not_moved_to_a_section(monkeypatch, tmp_p
         cli.join(timeout=10)
     result, _ = done[0]
     assert result.base.parent == folder.parent and meta.last(result.base).status == "ok"
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_speakers_flag_goes_to_the_server_only_when_it_is_on(monkeypatch, tmp_path, on):
+    from mnema.client import MnemaClient
+
+    _asr(monkeypatch)
+    _model(monkeypatch, lambda: _answer("Подготовка выпуска"))
+    sent: list[dict] = []
+    submit = MnemaClient.submit
+
+    def spy(self, op, *, params=None, **kw):
+        sent.append(dict(params or {}))
+        # the server of this task set may not know the field yet: only the client side is checked
+        return submit(
+            self, op, params={k: v for k, v in (params or {}).items() if k != "speakers"}, **kw
+        )
+
+    monkeypatch.setattr(MnemaClient, "submit", spy)
+    recording_client.recover_on_node(
+        _recording(tmp_path), LiveConfig(mix_audio=False, speakers=on), NODE
+    )
+    first = next(p for p in sent if "asr" in p)
+    assert ("speakers" in first) is on
+    assert first.get("speakers", True) is True
