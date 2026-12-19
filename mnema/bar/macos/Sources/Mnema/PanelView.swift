@@ -135,7 +135,7 @@ private struct MoreMenu: View {
             Button(L("Settings…")) { store.openSettings() }
                 .keyboardShortcut(",")
             Divider()
-            ForEach(items) { item in
+            ForEach(MoreItems.of(panel)) { item in
                 if item.divider { Divider() }
                 if item.key == "quit" {
                     Button(item.title) { store.send(item.key) }.keyboardShortcut("q")
@@ -157,14 +157,6 @@ private struct MoreMenu: View {
         .fixedSize()
         .help(L("More"))
         .accessibilityLabel(L("More"))
-    }
-
-    private var items: [ButtonModel] {
-        var items = panel.footer
-        if let cleanup = panel.cleanup {
-            items.insert(cleanup, at: items.firstIndex { $0.divider } ?? items.endIndex)
-        }
-        return items
     }
 }
 

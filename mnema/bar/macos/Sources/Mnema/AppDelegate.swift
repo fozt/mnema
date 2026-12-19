@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         signal(SIGPIPE, SIG_IGN)  // writing to a dead engine's stdin gives an error, not a crash
         CaptureHiding.start()
         let store = Self.store
+        StatusMenu.start(store: store)
         store.sink = { [weak self] msg in
             if case .panel(let open) = msg { self?.panelOpen = open }
             if case .action(let key) = msg,

@@ -603,3 +603,25 @@ private func placeholders(_ text: String) -> [String] {
     }
     #expect(kind == "someday")
 }
+
+/// Right click on the menu bar icon gives the panel's More menu: Settings…, the footer with
+/// Delete audio… before Quit, and a click sends the item's key to the engine.
+@MainActor @Test func iconRightClickMenuIsThePanelsMore() throws {
+    guard case .state(let panel) = try Wire.decode(line: fixture("out-state-idle")) else {
+        Issue.record("not a state")
+        return
+    }
+    let store = Store()
+    var sent: [String] = []
+    store.sink = { if case .action(let key) = $0 { sent.append(key) } }
+    let menu = StatusMenu.menu(panel: panel, store: store)
+    let titles = menu.items.map { $0.isSeparatorItem ? "—" : $0.title }
+    #expect(titles == [
+        L("Settings…"), "—", "Открыть папку записей", "Обработать запись…",
+        "Удалить звук и видео…", "—", "Завершить Mnema",
+    ])
+    let quit = try #require(menu.items.last)
+    #expect(quit.keyEquivalent == "q")
+    _ = (quit.target as? NSObject)?.perform(quit.action)
+    #expect(sent == ["quit"])
+}

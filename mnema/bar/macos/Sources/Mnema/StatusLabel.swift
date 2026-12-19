@@ -39,7 +39,7 @@ enum StatusTooltip {
         }
     }
 
-    @MainActor private static func find(in view: NSView?) -> NSStatusBarButton? {
+    @MainActor static func find(in view: NSView?) -> NSStatusBarButton? {
         guard let view else { return nil }
         if let button = view as? NSStatusBarButton { return button }
         return view.subviews.lazy.compactMap { find(in: $0) }.first
