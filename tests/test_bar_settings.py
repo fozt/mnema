@@ -1266,3 +1266,37 @@ def test_turning_speakers_on_downloads_the_model_and_off_keeps_it(mac_helper, tm
     _join("mnema-bar-speakers-model")
     assert not rt.prefs.speakers
     assert mac_helper.operations().count("download") == len(ids)
+
+
+def test_speaker_model_rows_where_processing_runs_on_this_mac() -> None:
+    """The cloud without a server still processes on this Mac: the speaker model is offered
+    there; with a server the server processes, so no rows."""
+    from mnema.bar.state import LocalModel
+
+    model = LocalModel(size=1)
+    cloud = BarPrefs(speakers=True, recognition="cloud")
+    alone = _speakers_rows(MenuEnv(mac=True, speakers_model=model), cloud)
+    assert alone["Скачать"].key == "speakers_model_download"
+    with_server = MenuEnv(mac=True, server="http://s", speakers_model=model)
+    assert "Модель собеседников" not in _speakers_rows(with_server, cloud)
+
+
+def test_turning_speakers_on_in_the_cloud_without_a_server_downloads_the_model(
+    mac_helper, tmp_path
+) -> None:
+    entry = {"id": "speakers", "title": "Speakers", "langs": [], "size": 25_000_000}
+    mac_helper.configure(result={"models": [{**entry, "installed": False}]})
+    (tmp_path / "bar.json").write_text(json.dumps({"recognition": "cloud"}), encoding="utf-8")
+    rt = BarRuntime(prefs_file=tmp_path / "bar.json")
+    _settled_model()
+    assert rt.processing_connection() is None and rt.menu_env().speakers_model is not None
+
+    rt.handle("speakers")
+    _until(lambda: "download" in mac_helper.operations())
+    _join("mnema-bar-speakers-model")
+    ids = [
+        c["request"]["payload"]["id"]
+        for c in mac_helper.calls()
+        if c["request"]["operation"] == "download"
+    ]
+    assert ids == ["speakers"]

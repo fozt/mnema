@@ -6,7 +6,7 @@ import dev.mnema.app.model.Summary
 private const val STAMP = "\\[([0-9]+:[0-9]{2}(?::[0-9]{2})?)\\]\\s+"
 // paragraph label of the desktop with_speakers: a track, maybe numbered, or "Спикер ?" / "Speaker ?" for an unlabeled track (fixture transcript-v1)
 private val DIALOG_LABEL = Regex("^(?:$STAMP)?(mic|system|(?:mic|system) [1-8]|(?:Спикер|Speaker) \\?):(?:\\s(.*))?$")
-// a speaker's name: only after a time, at most 40 characters, no brackets
+// a speaker's name: only after a time, at most 40 characters, no brackets, and only in a file that has track labels
 private val NAMED = Regex("^$STAMP([^\\[\\]:\\s](?:[^\\[\\]:]{0,38}[^\\[\\]:\\s])?):(?:\\s(.*))?$")
 private val TIMESTAMP = Regex("^$STAMP(.*)$", RegexOption.DOT_MATCHES_ALL)
 private val UNLABELED = Regex("(?:Спикер|Speaker) \\?")
@@ -21,8 +21,9 @@ private fun seconds(text: String): Double? {
 /** Paragraphs of transcript.txt (desktop with_speakers, fixture transcript-v1) and lines without a timestamp. */
 fun parseDialog(text: String): List<DialogLine> {
     val lines = mutableListOf<DialogLine>()
+    val tracked = text.lines().any { line -> DIALOG_LABEL.matchEntire(line)?.let { !UNLABELED.matches(it.groupValues[2]) } == true }
     for (raw in text.lines()) {
-        val label = DIALOG_LABEL.matchEntire(raw) ?: NAMED.matchEntire(raw)
+        val label = DIALOG_LABEL.matchEntire(raw) ?: NAMED.matchEntire(raw)?.takeIf { tracked }
         // a timestamped paragraph without a track label starts its own paragraph
         val stamped = if (label == null) TIMESTAMP.matchEntire(raw) else null
         when {
