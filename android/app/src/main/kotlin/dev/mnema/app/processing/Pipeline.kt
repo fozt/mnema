@@ -267,7 +267,8 @@ class Pipeline(
                     summary_lang = settings.summaryLang.code, part = part,
                     silent_reason = otherSideSilence(dir)?.takeIf { "system" in selected }?.let { mapOf("system" to it) }.orEmpty(),
                     recording_error = recordingError(dir),
-                    retitle = true.takeIf { options?.autoName == true }, partial = !hasText(File(dir, "transcript.txt"))))
+                    retitle = true.takeIf { options?.autoName == true }, partial = !hasText(File(dir, "transcript.txt")),
+                    speakers = settings.speakers))
         }
 
         // as on desktop: a new recording keeps the recognized half, reprocessing does not lose the previous text

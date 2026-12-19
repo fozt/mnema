@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Translate
@@ -33,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -79,6 +81,7 @@ private val PROCESSING_TITLE: String get() = tr("Processing")
 private val CALL_LANG: String get() = tr("Call language")
 private val ASR: String get() = tr("Recognition")
 private val SUMMARY_LANG: String get() = tr("Summary language")
+private val SPEAKERS: String get() = tr("Tell speakers apart")
 private val ACCESS_TITLE: String get() = tr("Permissions")
 private val FILES: String get() = tr("All files access")
 private val NOTIFICATIONS: String get() = tr("Notifications")
@@ -184,6 +187,15 @@ private fun ProcessingGroup(vm: SettingsViewModel, settings: Settings, modifier:
             settings.summaryLang,
             { it.title },
         ) { vm.setSummaryLang(it) }
+        SwitchRow(Icons.Rounded.Groups, colors.secondary, SPEAKERS, settings.speakers) { vm.setSpeakers(it) }
+    }
+}
+
+/** A row with an on/off switch; a tap anywhere on the row flips it. */
+@Composable
+private fun SwitchRow(icon: ImageVector, tint: Color, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    SettingsRow(icon, tint, title, onClick = { onChange(!checked) }) {
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

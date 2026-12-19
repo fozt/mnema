@@ -55,6 +55,7 @@ class SettingsStoreTest {
             recordSection = "Работа",
             updateCheckedAt = 1_792_612_008_754,
             playbackSpeed = 1.75f,
+            speakers = true,
         )
 
         store.update { full }

@@ -54,6 +54,8 @@ import dev.mnema.app.ui.recordings.PartChoice
 import dev.mnema.app.ui.recordings.PartForm
 import dev.mnema.app.ui.recordings.RecordingViewModel
 import dev.mnema.app.ui.recordings.currentAsr
+import dev.mnema.app.ui.recordings.isMine
+import dev.mnema.app.ui.recordings.speakerCaption
 import dev.mnema.app.ui.recordings.currentTitle
 import dev.mnema.app.ui.recordings.detailActions
 import dev.mnema.app.ui.recordings.groupByDay
@@ -961,5 +963,16 @@ class RecordingsUiTest {
         assertNull(FolderFollower(root, root).current())
         assertNull(FolderFollower(root, File(root, "нет такой")).current())
         assertNull(FolderFollower(root, File(root, ".скрытая").apply { mkdirs() }).current())
+    }
+
+    /** Only the mic track of a two-track recording is me: of several speakers on the mic it is unknown which one. */
+    @Test
+    fun numberedAndNamedSpeakersAreOthersWithTheirCaption() {
+        assertTrue(isMine(DialogLine("mic", "да")))
+        for (speaker in listOf("mic 1", "system", "system 2", "Валерий", "")) assertFalse(speaker, isMine(DialogLine(speaker, "да")))
+        assertEquals("Собеседник 2", speakerCaption("system 2"))
+        assertEquals("Говорящий 1", speakerCaption("mic 1"))
+        assertEquals("Валерий", speakerCaption("Валерий"))
+        for (speaker in listOf("mic", "system", "")) assertNull(speaker, speakerCaption(speaker))
     }
 }

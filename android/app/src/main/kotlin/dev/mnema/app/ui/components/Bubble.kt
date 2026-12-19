@@ -32,11 +32,11 @@ private val ME: String get() = tr("Me")
 private val OTHER: String get() = tr("Others")
 
 // Others on the left, me on the right; the first line of a run gets an avatar shape and a sharp corner towards it.
-// A line with a time starts [onListen] from that point on tap.
+// A line with a time starts [onListen] from that point on tap; [caption] names the speaker at the start of a run.
 @Composable
 fun Bubble(
     text: String, mine: Boolean, firstInRun: Boolean, modifier: Modifier = Modifier,
-    at: Double? = null, onListen: ((Double) -> Unit)? = null, listenLabel: String? = null,
+    at: Double? = null, onListen: ((Double) -> Unit)? = null, listenLabel: String? = null, caption: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -46,7 +46,7 @@ fun Bubble(
         horizontalArrangement = Arrangement.spacedBy(AVATAR_GAP, if (mine) Alignment.End else Alignment.Start),
         verticalAlignment = Alignment.Top,
     ) {
-        if (mine) Spacer(Modifier.width(GUTTER)) else Avatar(mine = false, shown = firstInRun)
+        if (mine) Spacer(Modifier.width(GUTTER)) else Avatar(mine = false, shown = firstInRun, caption)
         val shape = bubbleShape(mine, firstInRun)
         val listen = if (at != null && onListen != null) {
             Modifier.clip(shape).clickable(onClickLabel = listenLabel) { onListen(at) }
@@ -58,11 +58,14 @@ fun Bubble(
             contentColor = if (mine) colors.onPrimaryContainer else colors.onSecondaryContainer,
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                if (firstInRun && caption != null) {
+                    Text(caption, modifier = Modifier.padding(bottom = 2.dp), style = MaterialTheme.typography.labelLarge)
+                }
                 at?.let { RecordingTimestamp(it) }
                 SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
             }
         }
-        if (mine) Avatar(mine = true, shown = firstInRun) else Spacer(Modifier.width(GUTTER))
+        if (mine) Avatar(mine = true, shown = firstInRun, caption) else Spacer(Modifier.width(GUTTER))
     }
 }
 
@@ -79,7 +82,7 @@ fun RecordingTimestamp(at: Double, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Avatar(mine: Boolean, shown: Boolean) {
+private fun Avatar(mine: Boolean, shown: Boolean, caption: String?) {
     if (!shown) {
         Spacer(Modifier.size(AVATAR_SIZE))
         return
@@ -90,7 +93,7 @@ private fun Avatar(mine: Boolean, shown: Boolean) {
         Modifier
             .size(AVATAR_SIZE)
             .background(if (mine) colors.primary else colors.secondary, shape)
-            .semantics { contentDescription = if (mine) ME else OTHER },
+            .semantics { contentDescription = caption ?: if (mine) ME else OTHER },
     )
 }
 

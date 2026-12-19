@@ -193,6 +193,8 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun setSummaryLang(lang: SummaryLang) = update { it.copy(summaryLang = lang) }
 
+    fun setSpeakers(on: Boolean) = update { it.copy(speakers = on) }
+
     fun finishOnboarding(then: () -> Unit) {
         viewModelScope.launch {
             save(SAVED) { it.copy(onboardingDone = true) }

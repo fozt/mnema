@@ -5,6 +5,9 @@ internal val RU_UI: Map<String, Any> = mapOf(
     // Bubble
     "Me" to "Я",
     "Others" to "Собеседники",
+    // DialogBubbles
+    "Speaker {n}" to "Говорящий {n}",
+    "Other {n}" to "Собеседник {n}",
     // DeleteDialog
     "Cancel" to "Отменить",
     "Delete" to "Удалить",
@@ -247,6 +250,7 @@ internal val RU_UI: Map<String, Any> = mapOf(
     "Processing" to "Обработка",
     "Call language" to "Язык звонка",
     "Summary language" to "Язык пересказа",
+    "Tell speakers apart" to "Разделять собеседников",
     "Permissions" to "Доступы",
     "Allowed" to "Разрешено",
     "Not allowed" to "Не разрешено",

@@ -418,7 +418,8 @@ private fun DetailContent(
             item(key = "dialog-title") { SectionTitle(CONVERSATION) }
             itemsIndexed(detail.dialog, contentType = { _, _ -> "line" }) { index, line ->
                 Bubble(line.text, mine = isMine(line), firstInRun = firstInRun(detail.dialog, index),
-                    Modifier.padding(horizontal = GUTTER), at = line.at, onListen = listen, listenLabel = LISTEN_HERE)
+                    Modifier.padding(horizontal = GUTTER), at = line.at, onListen = listen, listenLabel = LISTEN_HERE,
+                    caption = speakerCaption(line.speaker))
             }
         } else if (showsNoTranscript(detail)) {
             item(key = "no-transcript") {

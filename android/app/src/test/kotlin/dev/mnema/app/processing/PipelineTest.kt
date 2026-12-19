@@ -170,6 +170,12 @@ class PipelineTest {
     private fun again(dir: File, summaryOnly: Boolean = false, options: ReprocessOptions? = null) =
         ProcessStateFile.write(dir, queued(ProcessStateFile.read(dir), summaryOnly, options, recordingId(dir)!!, outcomeKey(Meta.read(dir))))
 
+    @Test fun speakersSettingGoesToTheNode() {
+        val (result, _) = step(recording(), settings = settings().copy(speakers = true))
+        assertEquals(StepResult.Done, result)
+        assertEquals(JsonPrimitive(true), submitted.single()["params"]!!.jsonObject["speakers"])
+    }
+
     @Test fun twoTracksUseOneNodeJobAndApplyBeforeDeletingIt() {
         val dir = recording()
         File(dir, "summary.txt").writeText("старое")
@@ -188,6 +194,7 @@ class PipelineTest {
         assertEquals("en", params["summary_lang"]!!.jsonPrimitive.content)
         assertEquals(JsonNull, params["recording_error"])
         assertEquals(JsonPrimitive(true), params["partial"])
+        assertNull("the setting is off", params["speakers"])
         assertEquals(payload["key"]!!.jsonPrimitive.content, persisted.single().key)
         assertEquals(dir.name, persisted.single().sentName)
         assertEquals("[0:12] mic: x\n", File(folder, "transcript.txt").readText())

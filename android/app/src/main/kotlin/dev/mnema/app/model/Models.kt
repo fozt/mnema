@@ -8,7 +8,7 @@ data class Summary(
     val pointTimes: List<Double?> = List(points.size) { null },
 )
 
-/** [speaker]: "mic", "system", or empty when the paragraph has no track label. */
+/** [speaker]: "mic", "system", "mic N", "system N", a name, or empty when the paragraph has no track label. */
 data class DialogLine(val speaker: String, val text: String, val at: Double? = null)
 
 /** Automatic recognition: the node picks the engine; other ids come from the node's list. */
