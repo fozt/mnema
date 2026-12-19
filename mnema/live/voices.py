@@ -10,11 +10,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from ..core.speakers import ME
 from .meta import META_FILE, SpeakerEntry
 
 logger = logging.getLogger(__name__)
 
-ME = "я"
 VOICE_MATCH = 0.70  # minimal cosine of two voiceprints of one person
 NEAREST = 5  # known voiceprints that vote for a name
 COMPATIBLE: frozenset[frozenset[str]] = frozenset()  # model pairs with comparable voiceprints
@@ -74,8 +74,10 @@ def _decode(voice: str | None) -> Any:
         v = np.frombuffer(base64.b64decode(voice, validate=True), dtype="<f2").astype(np.float32)
     except (binascii.Error, ValueError):
         return None
+    if v.size != 256 or not np.isfinite(v).all():
+        return None
     norm = float(np.linalg.norm(v))
-    return v / norm if v.size == 256 and norm > 0 else None
+    return v / norm if norm > 0 else None
 
 
 def match(

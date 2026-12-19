@@ -81,6 +81,7 @@ class LiveResult(BaseModel):
     defer_command: str | None = None
     base: Path | None = None  # the recording folder after processing (it may be renamed)
     languages: dict[str, str] = Field(default_factory=dict)  # track → transcript language
+    speakers: dict[str, str] = Field(default_factory=dict)  # "Summarize": file label → name
 
     @property
     def refine_warnings(self) -> list[str]:

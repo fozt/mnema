@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from ..connection import Connection
 
@@ -30,6 +30,7 @@ from ..connection import Connection
 from ..core import audio as _audio  # noqa: F401
 from ..core.base import LANG_NAMES, MediaError, Progress, noop, phased
 from ..core.models import Segment, Transcript
+from ..core.speakers import ME, Turn, assign, label, order, speaker_count
 from ..dispatch import dispatch
 from ..i18n import _
 from ..llm import claude
@@ -72,7 +73,10 @@ INCOMPLETE_INSTALL = "Mnema is not fully installed. Reinstall it"
 # Progress line of the recognition engines (core, cloud ASR); a track names its source instead.
 RECOGNIZING = "Recognizing…"
 
+VOICE_SPAN_S = 1.0  # shorter turns say little about the voice
+
 if TYPE_CHECKING:
+    from ..core.diarize import Speakers
     from .session import LiveSession, View
 
 
@@ -92,6 +96,8 @@ class LiveConfig(BaseModel):
     summary_hint: str | None = None  # the user's summary template for this recording
     summary_lang: str | None = None  # summary and title language (ru/en); None: the call's
     speakers: bool = False  # tell the speakers of one track apart; sent to the server only if on
+    # named voiceprints of the recording's section, which the client reads from its library
+    voices: list[_meta.SpeakerEntry] = Field(default_factory=list)
     # auto (Parakeet) | parakeet | a cloud model "openai/…"
     asr: str = "auto"
     stream: bool = True  # live text (streaming ASR); False: "rec", the transcript is built by
@@ -619,7 +625,7 @@ def _refine_track(
     background = _background(kept)
     faint = _faint(kept)
     segs = [
-        Segment(start=seg.start, end=seg.end, text=seg.text, speaker=track.label)
+        Segment(start=seg.start, end=seg.end, text=seg.text, speaker=track.label, words=seg.words)
         for i, (seg, _rms) in enumerate(kept)
         if i not in background and i not in faint
     ]
@@ -676,6 +682,8 @@ def _refine_tracks(
     warnings: list[Remark] = []
     languages: dict[str, str] = {}
     run = prepared.run
+    # telling the speakers apart is a share of the same step, not a phase of its own
+    on_asr, on_speakers = phased(on_asr, 4.0, 1.0) if prepared.config.speakers else (on_asr, noop)
     # Only recorded tracks can be refined: without a recording (--no-save) there is nothing.
     candidates: list[tuple[Track, Path]] = []
     gates: dict[str, float] = {}
@@ -697,6 +705,7 @@ def _refine_tracks(
         candidates.append((track, wav))
     if not candidates:
         on_asr(1.0, "")
+        on_speakers(1.0, "")
         return refined, warnings, languages, None
     # A chosen language applies to every track: it picks the engine under automatic choice and
     # cleans the replies; the cloud is told it. Without one each track names its own.
@@ -790,6 +799,9 @@ def _refine_tracks(
     if languages:  # one language for all tracks goes to the files, else per line
         spoken = set(languages.values())
         prepared.lang = spoken.pop() if len(spoken) == 1 else None
+    if prepared.config.speakers:
+        _tell_speakers(prepared, tracks, refined, warnings, on_speakers)
+        on_speakers(1.0, "")
     # The transcript is written AT ONCE, before the title and summary: on a long call the
     # model takes minutes.
     txt: Path | None = None
@@ -797,13 +809,135 @@ def _refine_tracks(
         from .persist import write_transcript
 
         try:
-            txt = write_transcript(tracks, prepared.base, prepared.lang)
+            txt = write_transcript(tracks, prepared.base, prepared.lang, _names(run.voices))
         except OSError:
             logger.warning("could not write the transcript to %s", prepared.base, exc_info=True)
         else:
             if txt is not None and on_transcript is not None:
                 on_transcript(txt)
     return refined, warnings, languages, txt
+
+
+def _names(voices: list[_meta.SpeakerEntry]) -> dict[str, str]:
+    """Speaker label → name, as the transcript writes them."""
+    return {e.label: e.name for e in voices if e.name}
+
+
+def _speaker_track(tracks: list[Track], refined: list[str]) -> Track | None:
+    """The track to tell speakers apart on: system once recognized (mic is the owner), else
+    mic of a recording without system."""
+    by_label = {t.label: t for t in tracks}
+    if "system" in refined:
+        return by_label["system"]
+    if "mic" in refined and "system" not in by_label:
+        return by_label["mic"]
+    return None
+
+
+def _tell_speakers(
+    prepared: PreparedLive,
+    tracks: list[Track],
+    refined: list[str],
+    warnings: list[Remark],
+    on: Progress,
+) -> None:
+    """Number the speakers of one track ("system 2") and name them by voice from the section's
+    known voiceprints (config.voices); run.voices gets every speaker's voiceprint. One speaker
+    keeps the plain label. No model or a failure: a remark, the track keeps its one label."""
+    from ..core.diarize import local_speakers
+    from ..core.mac_helper import HelperError
+
+    track = _speaker_track(tracks, refined)
+    if track is None:
+        return
+    run = prepared.run
+    plain = track.committed
+    try:
+        speakers = local_speakers()
+        if not speakers.available():
+            warnings.append(_remarks.speakers_no_model())
+            return
+        wav = prepared.writers[track.label].path
+        turns = speakers.turns(wav, on=on)
+        run.tracks[track.label].speakers = speaker_count(turns)
+        track.committed = assign(plain, turns, track.label)
+        if speaker_count(turns) > 1:
+            run.voices = _voices(prepared, speakers, track, turns, tracks, refined)
+    except Exception as e:  # noqa: BLE001 - the transcript goes on with one label per track
+        track.committed, run.voices = plain, []
+        run.tracks[track.label].speakers = None
+        if isinstance(e, HelperError) and e.code == "no_model":
+            warnings.append(_remarks.speakers_no_model())
+        else:
+            logger.warning("could not tell speakers apart on %s", track.label, exc_info=True)
+            warnings.append(_remarks.speakers_failed())
+
+
+def _voices(
+    prepared: PreparedLive,
+    speakers: Speakers,
+    track: Track,
+    turns: list[Turn],
+    tracks: list[Track],
+    refined: list[str],
+) -> list[_meta.SpeakerEntry]:
+    """Every speaker's voiceprint, named where the section knows the voice; with a mic track
+    beside, the owner's voiceprint from all of it."""
+    from .voices import match
+
+    labels = {who: label(track.label, n) for who, n in order(turns).items()}
+    groups = [
+        [(t.start, t.end) for t in turns if t.speaker == who and t.end - t.start >= VOICE_SPAN_S]
+        for who in labels
+    ]
+    wav = prepared.writers[track.label].path
+    found = dict(zip(labels.values(), speakers.voices(wav, groups), strict=True))
+    model = speakers.voice_model
+    names = match(found, model, prepared.config.voices, track=track.label)
+    entries = [
+        _meta.SpeakerEntry(
+            label=who,
+            name=names.get(who),
+            source="voice" if who in names else None,
+            voice=voice,
+            model=model,
+        )
+        for who, voice in found.items()
+    ]
+    if track.label == "system" and "mic" in refined:
+        mic = next(t for t in tracks if t.label == "mic")
+        spans = [(s.start, s.end) for s in mic.committed if s.end - s.start >= VOICE_SPAN_S]
+        [voice] = speakers.voices(prepared.writers["mic"].path, [spans]) if spans else [None]
+        if voice is not None:
+            entries.append(
+                _meta.SpeakerEntry(label="mic", name=ME, source="track", voice=voice, model=model)
+            )
+    return entries
+
+
+def name_by_summary(
+    transcript: Path | None, voices: list[_meta.SpeakerEntry], given: Mapping[str, str]
+) -> bool:
+    """The names the summary model gave (file label → name) go to the speakers the voice left
+    unnamed (source llm); a name already taken stays with its speaker. The transcript, when
+    there is one, gets them in place of the labels. Whether any name was given."""
+    from .persist import name_transcript
+
+    taken = {e.name.casefold() for e in voices if e.name}
+    added = False
+    for entry in voices:
+        name = given.get(entry.label)
+        if entry.name or not name or name.casefold() in taken:
+            continue
+        entry.name, entry.source = name, "llm"
+        taken.add(name.casefold())
+        added = True
+    if added and transcript is not None:
+        try:
+            name_transcript(transcript, _names(voices))
+        except OSError:
+            logger.warning("could not name speakers in %s", transcript, exc_info=True)
+    return added
 
 
 def _read(path: Path) -> str | None:
@@ -913,7 +1047,7 @@ def _finalize_live(
     )
     full = " ".join(seg.text for t in tracks for seg in t.committed).strip()
     if refined:  # translation, title and summary use the labelled transcript, as in the file
-        full = dialogue_text(tracks, prepared.lang).strip()
+        full = dialogue_text(tracks, prepared.lang, _names(run.voices)).strip()
     final = None
     title_hint: str | None = None
     translate_failed = False
@@ -964,6 +1098,7 @@ def _finalize_live(
         title_hint = title_hint or summary.title or None
         if summary.engine == "none" and summary.note is not None:
             refused = summary.note
+        name_by_summary(early, run.voices, summary.speakers)
     chosen = chosen_title(user_title(), part_label(base.name)) if user_title is not None else None
     t0 = time.monotonic()
     if chosen:
@@ -1006,6 +1141,7 @@ def _finalize_live(
         translation=final,
         language=prepared.lang,
         keep_transcript=early is not None,
+        names=_names(run.voices),
     )
     result.refined_labels = refined
     result.silent_labels = [t for t in prepared.writers if t in run.silent]
@@ -1134,7 +1270,7 @@ def summarize_folder(
         run.steps["title"] = _took(t0)
         if new != base and on_base is not None:
             on_base(new)
-    result = LiveResult(transcript_txt=new / "transcript.txt", base=new)
+    result = LiveResult(transcript_txt=new / "transcript.txt", base=new, speakers=found.speakers)
     if found.points:
         result.summary_md = write_summary(new, found.about, found.points, found.blocks)
     if translation:
