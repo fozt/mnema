@@ -170,6 +170,25 @@ def test_compatible_models_are_compared(monkeypatch) -> None:
     }
 
 
+def test_two_close_names_leave_the_voice_unnamed() -> None:
+    known = [_entry("Алексей", _vec(1, 0.30)), _entry("Иван", _vec(1, 0.45))]
+
+    got = voices.match({"system 1": _enc(_vec(1, 0.37))}, MODEL, known, track="system")
+
+    assert got == {}
+
+
+def test_mac_and_server_voiceprints_are_one_library() -> None:
+    from mnema.core.diarize import MAC_VOICE_MODEL
+    from mnema.core.voiceprint import MODEL_ID
+
+    known = [_entry("Валерий", VALERY, model=MAC_VOICE_MODEL)]
+
+    got = voices.match({"system 1": _enc(VALERY)}, MODEL_ID, known, track="system")
+
+    assert got == {"system 1": "Валерий"}
+
+
 def test_far_voice_and_missing_voice_stay_unnamed() -> None:
     known = [_entry("Валерий", VALERY)]
     found = {"system 1": _enc(IVAN), "system 2": None}

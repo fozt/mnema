@@ -10,14 +10,19 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from ..core.diarize import MAC_VOICE_MODEL
 from ..core.speakers import ME
+from ..core.voiceprint import MODEL_ID as ONNX_VOICE_MODEL
 from .meta import META_FILE, SpeakerEntry
 
 logger = logging.getLogger(__name__)
 
 VOICE_MATCH = 0.70  # minimal cosine of two voiceprints of one person
+MARGIN = 0.08  # the chosen name beats every other name's best cosine by this much
 NEAREST = 5  # known voiceprints that vote for a name
-COMPATIBLE: frozenset[frozenset[str]] = frozenset()  # model pairs with comparable voiceprints
+# model pairs with comparable voiceprints: the Mac's CoreML and the server's ONNX WeSpeaker give
+# the same print (cosine 0.98-1.00 on the same spans of a daily, 2026-12-19)
+COMPATIBLE: frozenset[frozenset[str]] = frozenset({frozenset({MAC_VOICE_MODEL, ONNX_VOICE_MODEL})})
 
 
 def same_space(a: str, b: str) -> bool:
@@ -96,7 +101,8 @@ def match(
 ) -> dict[str, str]:
     """Names for the found voiceprints (label → base64) from the known ones of the same model
     space: the name most of the nearest voiceprints above the threshold vote for (a tie goes to
-    the higher mean cosine), one name to one speaker (the closest), ME only on the mic track."""
+    the higher mean cosine) when no other name comes within MARGIN, one name to one speaker (the
+    closest), ME only on the mic track."""
     import numpy as np
 
     pool = [
@@ -121,7 +127,16 @@ def match(
         for s, n in near:
             by_name[n].append(s)
         name = max(by_name, key=lambda n: (len(by_name[n]), float(np.mean(by_name[n]))))
-        candidates.append((max(by_name[name]), label, name))
+        best, votes = max(by_name[name]), len(by_name[name])
+        # a name not outvoted by the chosen one (or any, when it has a single vote) as close as it:
+        # two people sound alike here, better a number than a wrong name
+        rival = max(
+            (s for s, n in scored if n != name and (votes == 1 or len(by_name[n]) >= votes)),
+            default=-1.0,
+        )
+        if best - rival < MARGIN:
+            continue
+        candidates.append((best, label, name))
     result: dict[str, str] = {}
     for _, label, name in sorted(candidates, reverse=True):
         if name not in result.values():
