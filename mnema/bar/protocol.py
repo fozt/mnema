@@ -592,6 +592,11 @@ def _settings_sample(*, idle: bool = True, update: SettingsField = _UPDATE_FOUND
                                 value="Изменить…",
                                 key=TEMPLATE_KEY,
                             ),
+                            f(
+                                kind=FieldKind.TOGGLE,
+                                title="Разделять собеседников",
+                                key="speakers",
+                            ),
                         ],
                     ),
                 ],

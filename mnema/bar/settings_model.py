@@ -142,11 +142,13 @@ ENGINE_DETAILS = {
 }
 
 
-def _local_model_rows(model: LocalModel) -> list[SettingsField]:
-    """Mac, on this Mac: the recognition model while it is not there, its download and why
-    the download failed; a downloaded model needs no row."""
+def _local_model_rows(
+    model: LocalModel, *, title: str | None = None, key: str = "asr_model_download"
+) -> list[SettingsField]:
+    """Mac, on this Mac: a model (recognition by default) while it is not there, its download
+    and why the download failed; a downloaded model needs no row."""
     f = SettingsField
-    status = f(kind=FieldKind.STATUS, title=_("Recognition model"))
+    status = f(kind=FieldKind.STATUS, title=title or _("Recognition model"))
     if model.downloading:
         if model.progress is None:
             status.value, status.tone = _("Preparing…"), Tone.BUSY
@@ -164,7 +166,7 @@ def _local_model_rows(model: LocalModel) -> list[SettingsField]:
         status.value = _("Not downloaded")
         status.detail = _("{size} MB", size=round(model.size / 1_000_000)) if model.size else ""
         button = _("Download")
-    return [status, f(kind=FieldKind.BUTTON, title=button, key="asr_model_download")]
+    return [status, f(kind=FieldKind.BUTTON, title=button, key=key)]
 
 
 def _asr_key_rows(env: MenuEnv) -> list[SettingsField]:
@@ -356,6 +358,23 @@ def settings_model(
             key=TEMPLATE_KEY,
         ),
     ]
+    processing.append(
+        f(
+            kind=FieldKind.TOGGLE,
+            title=_("Tell speakers apart"),
+            key="speakers",
+            checked=prefs.speakers,
+        )
+    )
+    if (
+        env.mac
+        and prefs.speakers
+        and recognition_at(prefs, env) == Recognition.MAC
+        and env.speakers_model is not None
+    ):
+        processing += _local_model_rows(
+            env.speakers_model, title=_("Speaker model"), key="speakers_model_download"
+        )
     record = SettingsTab(
         id="record",
         title=_("Recording"),

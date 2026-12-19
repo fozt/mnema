@@ -79,6 +79,7 @@ _HISTORY = 6  # points in a source level meter
 _UPDATE_EVERY = 12 * 3600  # Mnema update check interval, s (as on the phone)
 _UPDATE_RETRY = 3600  # the check failed (no network yet after login): try again after, s
 _REPING_EVERY = 30.0  # the server did not answer: ask again at most this often, s
+SPEAKERS_MODEL = "speakers"  # the helper's download id of the speaker model
 MAX_REMOTE_JOBS = 3  # recordings at a connected server at once: it has its own queue
 # English source strings, translated where shown
 QUEUED_ALREADY = "This recording is already queued"
@@ -469,6 +470,7 @@ class BarRuntime:
         self._asr_choices: list[tuple[str, str]] = []  # the engines of the recognition place
         self._asr_stale = False  # the server list was not read: reread once it answers
         self._local_model: LocalModel | None = None  # this Mac's recognition model (mnema-asr)
+        self._speakers_model: LocalModel | None = None  # this Mac's speaker model (mnema-asr)
         self._ping_at = float("-inf")  # when the server was last asked (monotonic)
         self._update = ""  # the newer version (MenuEnv.update)
         self._update_error = ""  # the last check or update failed: not a "latest version" answer
@@ -615,6 +617,7 @@ class BarRuntime:
                 if place == Recognition.CLOUD:
                     return cloud_models()
                 self._read_local_model()
+                self._read_speakers_model()
                 return [(c["id"], c["title"]) for c in node_settings.local_asr_choices()]
             from ..client import MnemaClient
 
@@ -727,6 +730,74 @@ class BarRuntime:
 
         threading.Thread(target=work, daemon=True, name="mnema-bar-asr-model").start()
 
+    def _read_speakers_model(self) -> None:
+        """What mnema-asr says of the speaker model (no network); kept as is while it downloads."""
+        from ..core import mac_helper
+
+        found = None
+        if mac_helper.MacHelper().available():
+            try:
+                found = next((m for m in mac_helper.models() if m.id == SPEAKERS_MODEL), None)
+            except MediaError:
+                logger.info("mnema-asr did not list its models", exc_info=True)
+        with self._lock:
+            current = self._speakers_model
+            if current is not None and current.downloading:
+                return
+            error = current.error if current is not None and found and not found.installed else ""
+            self._speakers_model = (
+                None
+                if found is None
+                else LocalModel(size=found.size, installed=found.installed, error=error)
+            )
+
+    def _download_speakers_model(self) -> None:
+        """ "Tell speakers apart" is on, or "Download": the model in the background with its
+        share in the settings; there already or downloading — nothing to do. A failure — the
+        reason in the row."""
+        from ..core import mac_helper
+
+        if not _base.STANDALONE or not mac_helper.MacHelper().available():
+            return
+        with self._lock:
+            current = self._speakers_model
+            if current is not None and (current.downloading or current.installed):
+                return
+
+        def step(share: float | None, message: str) -> None:
+            with self._lock:
+                model = self._speakers_model
+                if model is None or model.progress == share:
+                    return
+                self._speakers_model = model.model_copy(update={"progress": share})
+            self._env_changed()
+
+        def work() -> None:
+            if current is None:
+                self._read_speakers_model()
+            with self._lock:
+                model = self._speakers_model
+                if model is None or model.downloading or model.installed:
+                    return
+                self._speakers_model = LocalModel(size=model.size, downloading=True)
+            self._env_changed()
+            error = ""
+            try:
+                mac_helper.download(SPEAKERS_MODEL, on=step)
+            except MediaError as e:
+                logger.warning("the speaker model was not downloaded: %s", e)
+                error = str(e)
+            with self._lock:
+                model = self._speakers_model
+                if model is not None:
+                    self._speakers_model = model.model_copy(
+                        update={"downloading": False, "progress": None, "error": error}
+                    )
+            self._read_speakers_model()
+            self._env_changed()
+
+        threading.Thread(target=work, daemon=True, name="mnema-bar-speakers-model").start()
+
     def menu_env(self) -> MenuEnv:
         """Connection, the models and the recognition list; keys only masked."""
         from .. import node_settings
@@ -752,6 +823,7 @@ class BarRuntime:
             asr_choices=self._asr_choices,
             asr_key=self.server_asr_key if server else self._here_asr_key() if here else None,
             asr_model=self._local_model if _base.STANDALONE else None,
+            speakers_model=self._speakers_model if _base.STANDALONE else None,
             update=self._update,
             update_error=self._update_error,
             update_step=self._update_step,
@@ -1133,6 +1205,12 @@ class BarRuntime:
             self.prefs.record_section = name
         elif key == "summary" and idle:
             self.prefs.summary = not self.prefs.summary
+        elif key == "speakers" and idle:
+            self.prefs.speakers = not self.prefs.speakers
+            if self.prefs.speakers and self._place() == Recognition.MAC:
+                self._download_speakers_model()
+        elif key == "speakers_model_download" and idle:
+            self._download_speakers_model()
         elif key == "open_summary" and self.state.last_summary is not None:
             self._platform.open(self.state.last_summary)
         elif key.startswith("summary_lang:") and idle:
@@ -1858,6 +1936,8 @@ class BarRuntime:
         self._load_asr_choices()
         if value == Recognition.MAC:  # the model comes when this Mac is to recognize
             self._download_local_model()
+            if self.prefs.speakers:
+                self._download_speakers_model()
         self._check_server_async()  # name, model and reachability of the server for "Model"
         self._env_changed()
         self._start_jobs()  # waiting recordings may have a free place in the new place
@@ -2423,6 +2503,7 @@ class BarRuntime:
             "asr": asr_at(self.prefs.asr, self._place()),
             "summary": self.prefs.summary,
             "summary_lang": self.prefs.summary_lang,
+            "speakers": self.prefs.speakers,
             "runner": connection.url if connection is not None else None,
         }
 
@@ -2624,6 +2705,7 @@ class BarRuntime:
             asr=asr_at(self.prefs.asr, self._place()),
             summary=self.prefs.summary,
             summary_lang=self.prefs.summary_lang,
+            speakers=self.prefs.speakers,
             stream=False,  # recording only: the text comes from an offline pass after stop
             screen=_base.STANDALONE and self.prefs.screen,
             runner=runner,

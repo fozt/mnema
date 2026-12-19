@@ -99,7 +99,8 @@ def test_record_tab_and_server_buttons_locked_while_busy() -> None:
     busy = _fields(settings_model(prefs, HOME, idle=False))
     assert [f.title for f in busy if not f.enabled] == [
         "Микрофон", "Системный звук", "Экран", "Качество видео", "Распознавание", "Движок",
-        "Выбрать модель…", "Составлять пересказ", "Язык пересказа", "Подключить другой…",
+        "Выбрать модель…", "Составлять пересказ", "Язык пересказа", "Разделять собеседников",
+        "Подключить другой…",
         "Отключить", "Задать ключ DeepL…",
     ]  # fmt: skip
     assert [c.key for f in busy for c in f.choices if c.enabled] == []
@@ -137,6 +138,7 @@ def test_model_row_and_choice_only_on_the_mac() -> None:
     linux = processing(MenuEnv(server="http://srv:8123"))
     assert [row[0] for row in linux] == [
         "Распознавание", "Движок", "Составлять пересказ", "Язык пересказа", "О себе и термины",
+        "Разделять собеседников",
     ]  # fmt: skip
     assert linux[2][2] == "Модель не настроена"
     assert processing(MenuEnv(server="http://srv:8123", server_llm=True))[2][2] == ""
@@ -1189,3 +1191,78 @@ def test_choosing_an_engine_downloads_its_model(mac_helper, tmp_path) -> None:
     _settled_model()
     assert "Модель распознавания" not in _processing(rt)
     assert mac_helper.operations().count("download") == 1
+
+
+def _speakers_rows(env: MenuEnv, prefs: BarPrefs | None = None) -> dict[str, SettingsField]:
+    model = settings_model(prefs or BarPrefs(speakers=True), env)
+    [tab] = [t for t in model.tabs if t.id == "record"]
+    [section] = [s for s in tab.sections if s.title == "Обработка"]
+    return {f.title: f for f in section.fields}
+
+
+def test_telling_speakers_apart_is_off_by_default() -> None:
+    rows = _speakers_rows(MenuEnv(mac=True), BarPrefs())
+    assert rows["Разделять собеседников"].key == "speakers"
+    assert not rows["Разделять собеседников"].checked
+    assert "Модель собеседников" not in rows
+
+
+def test_speaker_model_row_follows_the_download() -> None:
+    from mnema.bar.state import LocalModel
+
+    def rows(model: LocalModel):
+        return _speakers_rows(MenuEnv(mac=True, speakers_model=model))
+
+    missing = rows(LocalModel(size=25_000_000))
+    assert missing["Модель собеседников"].value == "Не скачана"
+    assert missing["Скачать"].key == "speakers_model_download"
+    assert rows(LocalModel(downloading=True, progress=0.4))["Модель собеседников"].value == (
+        "Скачиваю… 40\u00a0%"
+    )
+    failed = rows(LocalModel(error="no space"))
+    assert failed["Скачать ещё раз"].key == "speakers_model_download"
+    assert "Модель собеседников" not in rows(LocalModel(installed=True))
+
+
+def test_no_speaker_model_rows_without_the_switch_or_on_linux_or_off_this_mac() -> None:
+    from mnema.bar.state import LocalModel
+
+    model = LocalModel(size=1)
+    assert "Модель собеседников" not in _speakers_rows(
+        MenuEnv(mac=True, speakers_model=model), BarPrefs()
+    )
+    linux = _speakers_rows(
+        MenuEnv(speakers_model=model), BarPrefs(speakers=True, recognition="server")
+    )
+    assert linux["Разделять собеседников"].checked and "Модель собеседников" not in linux
+    on_server = BarPrefs(speakers=True, recognition="server")
+    assert "Модель собеседников" not in _speakers_rows(
+        MenuEnv(mac=True, server="http://s", speakers_model=model), on_server
+    )
+
+
+def test_turning_speakers_on_downloads_the_model_and_off_keeps_it(mac_helper, tmp_path) -> None:
+    entry = {"id": "speakers", "title": "Speakers", "langs": [], "size": 25_000_000}
+    mac_helper.configure(installed={"parakeet": True, "gigaam": True, "vad": True})
+    models = json.loads(
+        (Path(__file__).parent / "fixtures/asr-helper-v1.json").read_text(encoding="utf-8")
+    )["replies"]["models"]["value"]
+    mac_helper.configure(result={"models": [*models, {**entry, "installed": False}]})
+    rt = BarRuntime(prefs_file=tmp_path / "bar.json")
+    _settled_model()
+    assert "Модель собеседников" not in _processing(rt)
+
+    rt.handle("speakers")
+    _until(lambda: "download" in mac_helper.operations())
+    _join("mnema-bar-speakers-model")
+    ids = [
+        c["request"]["payload"]["id"]
+        for c in mac_helper.calls()
+        if c["request"]["operation"] == "download"
+    ]
+    assert "speakers" in ids and rt.prefs.speakers
+
+    rt.handle("speakers")
+    _join("mnema-bar-speakers-model")
+    assert not rt.prefs.speakers
+    assert mac_helper.operations().count("download") == len(ids)

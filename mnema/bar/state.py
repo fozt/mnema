@@ -120,6 +120,7 @@ class BarPrefs(BaseModel):
     summary: bool = True  # summary.txt of the whole recording, and the title from it
     asr: str = "auto"  # the engine within the place: auto | parakeet | "provider/model"
     summary_lang: str | None = None  # None — the language of the conversation
+    speakers: bool = False  # tell the speakers of one track apart (a number in the transcript)
     replace_original: bool = True  # processing a part moves the full recording to the Trash
     discreet: bool = False  # while recording, the menu bar looks idle
     autostart: bool = False  # mirrors the autostart file (the file on disk is the truth)
@@ -277,6 +278,7 @@ class MenuEnv(BaseModel):
     asr_choices: list[tuple[str, str]] = Field(default_factory=list)  # the engines of the place
     asr_key: str | None = None  # the cloud recognition key where the cloud recognizes, masked
     asr_model: LocalModel | None = None  # this Mac's recognition model; None — no mnema-asr
+    speakers_model: LocalModel | None = None  # this Mac's speaker model; None — not listed
     update: str = ""  # the newer version, "0.4.0"; empty — nothing or not checked
     update_error: str = ""  # the last check or update failed: the reason
     update_step: str = ""  # an update is running: its step

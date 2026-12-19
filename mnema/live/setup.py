@@ -91,6 +91,7 @@ class LiveConfig(BaseModel):
     summary: bool = True  # summary.txt of the whole recording; the title comes from the same pass
     summary_hint: str | None = None  # the user's summary template for this recording
     summary_lang: str | None = None  # summary and title language (ru/en); None: the call's
+    speakers: bool = False  # tell the speakers of one track apart; sent to the server only if on
     # auto (Parakeet) | parakeet | a cloud model "openai/…"
     asr: str = "auto"
     stream: bool = True  # live text (streaming ASR); False: "rec", the transcript is built by
