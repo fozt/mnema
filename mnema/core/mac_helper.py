@@ -1,10 +1,12 @@
-"""The Mac's Recognizer: mnema-asr (Parakeet, GigaAM and Cohere on CoreML) of Mnema.app.
+"""The Mac's Recognizer: mnema-asr (Parakeet, GigaAM and Cohere on CoreML) of Mnema.app; it also
+tells speakers apart (Nemotron-3) and takes their voiceprints (WeSpeaker).
 
 The helper is its own process, started from this one (no Python child): one JSON request per
 line on stdin, replies on stdout, the envelope of core/worker.py; the contract is
 tests/fixtures/asr-helper-v1.json. The helper sends stages and error codes, the texts are here.
 Only "download" touches the network: a missing model is downloaded when this Mac is to
-recognize (the setting is turned on, or the first recording without the model).
+recognize (the setting is turned on, or the first recording without the model). The speakers
+model is downloaded only when its setting is turned on: processing never fetches it.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ logger = logging.getLogger(__name__)
 ENV = "MNEMA_ASR"  # the helper's path; Mnema.app sets it for its engine
 PROTOCOL = 1
 VAD = "vad"  # speech search for the cloud without a server, a part of every recognizer
+SPEAKERS = "speakers"  # speaker turns and voiceprints: Nemotron-3 and WeSpeaker
 _EBADARCH = 86  # exec of an arm64 program on an Intel Mac
 
 NO_HELPER = "Install Mnema or connect a server"
@@ -51,6 +54,7 @@ _STAGES = {
     "download": parakeet.DOWNLOADING,
     "load": "Loading the recognition model…",
     "recognize": "Recognizing…",
+    "diarize": "Separating speakers…",
 }
 
 
@@ -92,6 +96,14 @@ class _Tracks(BaseModel):
 
 class _Speech(BaseModel):
     segments: list[tuple[int, int]]
+
+
+class _Turns(BaseModel):
+    turns: list[tuple[float, float, int]]
+
+
+class _Voices(BaseModel):
+    voices: list[str | None]
 
 
 _MODELS = TypeAdapter(list[Model])
@@ -279,3 +291,24 @@ class MacHelper:
                 for i in range(parts)
             ]
         return spans
+
+    def diarize(self, wav: Path, *, on: Progress = noop) -> list[tuple[float, float, int]]:
+        """Speaker turns of a track: (start, end, speaker) in seconds, by start; speakers are
+        numbered from 0 by who speaks first. A missing model is HelperError("no_model")."""
+        value = _call("diarize", {"wav": str(wav)}, on)
+        return _parsed(TypeAdapter(_Turns), value, "diarize").turns
+
+    def voices(self, wav: Path, groups: list[list[tuple[float, float]]]) -> list[str | None]:
+        """A voiceprint (base64 float16) for each group of a speaker's spans in seconds, None
+        for a group with too little speech. A missing model is HelperError("no_model")."""
+        if not groups:
+            return []
+        payload = {
+            "wav": str(wav),
+            "groups": [[[float(s), float(e)] for s, e in g] for g in groups],
+        }
+        voices = _parsed(TypeAdapter(_Voices), _call("voices", payload, noop), "voices").voices
+        if len(voices) != len(groups):
+            logger.warning("mnema-asr voices: %d voices for %d groups", len(voices), len(groups))
+            raise MediaError(_(UNKNOWN_REPLY))
+        return voices

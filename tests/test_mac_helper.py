@@ -53,18 +53,29 @@ def _shape(value):
 
 
 def test_every_request_python_sends_is_one_the_fixture_has(helper, tmp_path) -> None:
-    """models, download, transcribe and speech as MacHelper sends them have exactly the keys
-    and value types of requests.<operation> in asr-helper-v1.json, the file the Swift side
-    decodes."""
+    """models, download, transcribe, speech, diarize and voices as MacHelper sends them have
+    exactly the keys and value types of requests.<operation> in asr-helper-v1.json, the file
+    the Swift side decodes."""
     contract = json.loads(FIXTURE.read_text(encoding="utf-8"))["requests"]
-    helper.configure(installed={"parakeet": False, "vad": False})
+    helper.configure(installed={"parakeet": False, "vad": False, "speakers": True})
     mac_helper.models()
     mac_helper.download("parakeet")
     recognizer = mac_helper.MacHelper()
     recognizer.tracks([_wav(tmp_path / "mic.wav"), _wav(tmp_path / "system.wav")])
     recognizer.speech(_wav(tmp_path / "system.wav"), max_s=10)
+    mac_helper.download(mac_helper.SPEAKERS)
+    recognizer.diarize(_wav(tmp_path / "system.wav"))
+    recognizer.voices(_wav(tmp_path / "mic.wav"), [[(0, 2), (3.5, 9)], [(2, 3)]])
     sent = [call["request"] for call in helper.calls()]
-    assert [r["operation"] for r in sent] == ["models", "download", "transcribe", "speech"]
+    assert [r["operation"] for r in sent] == [
+        "models",
+        "download",
+        "transcribe",
+        "speech",
+        "download",
+        "diarize",
+        "voices",
+    ]
     for request in sent:
         fixed = [_shape(r) for r in contract.values() if r["operation"] == request["operation"]]
         assert _shape(request) in fixed, request
@@ -151,7 +162,7 @@ def test_models_tell_what_is_downloaded(helper) -> None:
     helper.configure(installed={"parakeet": False})
     model, *others = mac_helper.models()
     assert (model.id, model.title, model.installed) == ("parakeet", "Parakeet Ultra", False)
-    assert [m.id for m in others] == ["gigaam", "cohere"]
+    assert [m.id for m in others] == ["gigaam", "cohere", "speakers"]
     assert model.size == 633377927
     mac_helper.download("parakeet")
     assert mac_helper.models()[0].installed
@@ -187,6 +198,10 @@ def test_helper_errors_are_told_in_the_users_words(helper, code, text) -> None:
         ("transcribe", None),
         ("speech", {"segments": [[0]]}),
         ("speech", ["no", "segments"]),
+        ("diarize", {"turns": [[0.0, 1.5]]}),
+        ("diarize", {"segments": []}),
+        ("voices", {"voices": [None]}),  # fewer voices than groups
+        ("voices", {"voices": [3, None]}),
     ],
 )
 def test_a_result_of_another_shape_is_an_unknown_reply(helper, tmp_path, operation, result):
@@ -196,6 +211,8 @@ def test_a_result_of_another_shape_is_an_unknown_reply(helper, tmp_path, operati
         "models": mac_helper.models,
         "transcribe": lambda: mac_helper.MacHelper().words(wav),
         "speech": lambda: mac_helper.MacHelper().speech(wav, max_s=10),
+        "diarize": lambda: mac_helper.MacHelper().diarize(wav),
+        "voices": lambda: mac_helper.MacHelper().voices(wav, [[(0.0, 6.0)], [(7.0, 9.0)]]),
     }[operation]
 
     with pytest.raises(MediaError, match="^Неизвестный ответ процесса распознавания$"):
@@ -364,3 +381,51 @@ def test_a_track_remark_tells_why_this_mac_could_not_recognize(helper, tmp_path)
     with base.processing_here():
         crashed = remarks.asr_failed("mic", mac_helper.HelperError("failed"), live_kept=False)
     assert crashed.cause == "Не удалось распознать дорожку «Микрофон»: сбой на Mac"
+
+
+def test_speakers_are_told_apart_by_their_turns(helper, tmp_path) -> None:
+    seen: list[tuple[float | None, str]] = []
+    turns = mac_helper.MacHelper().diarize(
+        _wav(tmp_path / "system.wav"), on=lambda f, m: seen.append((f, m))
+    )
+    assert turns == [(0.0, 1.5, 0), (1.6, 3.2, 1)]
+    assert (None, "Разделяю собеседников…") in seen
+
+
+def test_each_group_of_turns_gets_a_voiceprint_or_none(helper, tmp_path) -> None:
+    import base64
+
+    groups = [[(0.0, 1.5), (3.0, 4.0)], [(1.6, 3.2)]]
+    voices = mac_helper.MacHelper().voices(_wav(tmp_path / "mic.wav"), groups)
+    assert voices[1] is None
+    assert voices[0] is not None and len(base64.b64decode(voices[0])) == 512
+    [call] = helper.calls()
+    assert call["request"]["payload"]["groups"] == [[[0.0, 1.5], [3.0, 4.0]], [[1.6, 3.2]]]
+
+
+def test_no_groups_ask_the_helper_nothing(helper, tmp_path) -> None:
+    assert mac_helper.MacHelper().voices(_wav(tmp_path / "mic.wav"), []) == []
+    assert helper.calls() == []
+
+
+@pytest.mark.parametrize("operation", ["diarize", "voices"])
+def test_processing_never_downloads_the_speakers_model(helper, tmp_path, operation) -> None:
+    """Unlike recognition, a missing speakers model is a refusal: it is downloaded only when
+    the setting is turned on."""
+    helper.configure(installed={"speakers": False})
+    wav = _wav(tmp_path / "mic.wav")
+    recognizer = mac_helper.MacHelper()
+    with pytest.raises(mac_helper.HelperError) as caught:
+        if operation == "diarize":
+            recognizer.diarize(wav)
+        else:
+            recognizer.voices(wav, [[(0.0, 6.0)]])
+    assert caught.value.code == "no_model"
+    assert helper.operations() == [operation]
+
+
+def test_the_speakers_model_downloads_by_its_id(helper) -> None:
+    helper.configure(installed={"speakers": False})
+    assert not {m.id: m for m in mac_helper.models()}[mac_helper.SPEAKERS].installed
+    mac_helper.download(mac_helper.SPEAKERS)
+    assert {m.id: m for m in mac_helper.models()}[mac_helper.SPEAKERS].installed

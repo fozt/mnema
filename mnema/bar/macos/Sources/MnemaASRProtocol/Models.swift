@@ -1,7 +1,8 @@
 // The models mnema-asr knows and the folder rules: the list of recognizers lives here, Python
 // reads it with the models operation. Files are FluidAudio's layout, GigaAM's come from
 // Install.swift; weights are pinned to a Hugging Face commit, so a fixed app version always loads
-// the same files.
+// the same files. Telling speakers apart (Nemotron-3) and voiceprints (WeSpeaker) come as one
+// download, "speakers": both are published compiled, Installer fetches their bundles as they are.
 import Foundation
 
 public struct ModelSpec: Sendable, Equatable {
@@ -102,14 +103,88 @@ public enum Catalog {
         ],
         bytes: 585_262_001, parts: [vad])
 
-    /// What the models operation lists, in the order Python shows them: the recognizers this macOS
-    /// can run. The others are unknown ids for every operation.
+    private static let nemotron3Sources = [
+        RemoteFile(
+            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/analytics/coremldata.bin", 243,
+            "1ec46d7392b470ebfaac473123de9e5bc62630972b01349b929bf6e48e067c6c"),
+        RemoteFile(
+            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/coremldata.bin", 752,
+            "2c2c82efc948433cb47b60aceb4917182e2e00d1d79097b8898adfd615b0c5f8"),
+        RemoteFile(
+            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/model.mil", 503_842,
+            "8e2ffc4ce5edf86b8a1845e5229a219ca9e8cc0e03aa4a6e7317e81cb7da2da5"),
+        RemoteFile(
+            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/weights/weight.bin", 198_617_472,
+            "88307e2c51d1877de59803299354f689e70cad7f8892a197764d5f3626089495"),
+        RemoteFile("learnable_sil_emb.bin", 2048, "d4417b3c0eabdf7c47032fac2b5b5a7ee83d819a6ddda8fd8eaf74e2b5cc4ac7"),
+    ]
+
+    /// Speaker turns, up to 8 people a track: the "low" preset (1.04 s chunks).
+    public static let nemotron3 = ModelSpec(
+        id: "nemotron3", title: "Nemotron-3", langs: [],
+        repo: "FluidInference/nemotron-3-diarization-coreml", revision: "25a90f97f254428d4b30374b76af9c74fdee8327",
+        folder: "nemotron-3-diarization",
+        files: ["monolithic/v2/Nemotron3Diarizer_low.mlmodelc", "learnable_sil_emb.bin"],
+        bytes: nemotron3Sources.reduce(0) { $0 + $1.bytes }, sources: nemotron3Sources, parts: [])
+
+    private static let wespeakerSources = [
+        RemoteFile(
+            "FBank.mlmodelc/analytics/coremldata.bin", 243,
+            "0e8bd3a8b82ac123580989f490e4d9245127c535857630b543311268accc3f0a"),
+        RemoteFile(
+            "FBank.mlmodelc/coremldata.bin", 853,
+            "57ac436bb0671cbb5527a339134d695f752eb77f7a18966b93c6835335595759"),
+        RemoteFile(
+            "FBank.mlmodelc/metadata.json", 3409,
+            "2623785f5d186893b82d01e84aa33a7704ef763c3309e02055f22dc9d871ce9a"),
+        RemoteFile(
+            "FBank.mlmodelc/model.mil", 15667,
+            "27aaeb21569e81bdbe2eef87789f50a37cfea800039bd134448a9417de2f30ed"),
+        RemoteFile(
+            "FBank.mlmodelc/weights/weight.bin", 1_776_896,
+            "9e83fdd3ea78064b078069e4d9141603c61c47a27fd19e7e3142ff7476f8db36"),
+        RemoteFile(
+            "Embedding.mlmodelc/analytics/coremldata.bin", 243,
+            "8d6706436639b53830b4dbe8aaf9c9a843f7f582d63e16f3cb8bb7c6ccd58682"),
+        RemoteFile(
+            "Embedding.mlmodelc/coremldata.bin", 704,
+            "4a705bac27d151d9642f37609296042a15602a42253039e0921dc9e75da7e004"),
+        RemoteFile(
+            "Embedding.mlmodelc/metadata.json", 2818,
+            "1854371eb6b438fb8aeac96afb45c999af7902581c06afdfcd7ff3cb1ce66be5"),
+        RemoteFile(
+            "Embedding.mlmodelc/model.mil", 78432, "22fa958aef72a561c21f874a07cbdcd30fdf40ee961c0bc2fb67c119273b46d3"),
+        RemoteFile(
+            "Embedding.mlmodelc/weights/weight.bin", 13_412_288,
+            "99356b2985b8d43880a657024d941d450b38820451ccff903f76ed4e52d1868b"),
+    ]
+
+    /// Voiceprints: WeSpeaker ResNet34 of pyannote Community-1 (CC-BY-4.0), its filter bank apart;
+    /// the commit FluidAudio pins.
+    public static let wespeaker = ModelSpec(
+        id: "wespeaker", title: "WeSpeaker", langs: [],
+        repo: "FluidInference/speaker-diarization-coreml", revision: "df2625ac79a7ac6b65ad868fee6d80f320da4232",
+        folder: "speaker-diarization", files: ["FBank.mlmodelc", "Embedding.mlmodelc"],
+        bytes: wespeakerSources.reduce(0) { $0 + $1.bytes }, sources: wespeakerSources, parts: [])
+
+    /// Who speaks when and their voices: no files of its own, the download brings both models.
+    public static let speakers = ModelSpec(
+        id: "speakers", title: "Nemotron-3 and WeSpeaker", langs: [], repo: "", revision: "", folder: "speakers",
+        files: [], bytes: 0, parts: [nemotron3, wespeaker])
+
+    /// The recognizers this macOS can run, in the order Python shows them.
     public static func recognizers(macOS: Int = currentMacOS) -> [ModelSpec] {
         [parakeet, gigaam, cohere].filter { $0.macOS <= macOS }
     }
 
+    /// What the models operation lists: the recognizers, then the speakers model. Other ids are
+    /// unknown for every operation.
+    public static func listed(macOS: Int = currentMacOS) -> [ModelSpec] {
+        recognizers(macOS: macOS) + [speakers].filter { $0.macOS <= macOS }
+    }
+
     public static func spec(_ id: String, macOS: Int = currentMacOS) -> ModelSpec? {
-        (recognizers(macOS: macOS) + [vad]).first { $0.id == id }
+        (listed(macOS: macOS) + [vad]).first { $0.id == id }
     }
 
     public static var currentMacOS: Int { ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
@@ -169,7 +244,7 @@ public struct ModelStore: Sendable {
     }
 
     public func list(macOS: Int = Catalog.currentMacOS) -> [ModelInfo] {
-        Catalog.recognizers(macOS: macOS).map {
+        Catalog.listed(macOS: macOS).map {
             ModelInfo(id: $0.id, title: $0.title, langs: $0.langs, size: $0.size, installed: isInstalled($0))
         }
     }

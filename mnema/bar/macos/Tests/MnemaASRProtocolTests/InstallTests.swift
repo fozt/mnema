@@ -138,4 +138,33 @@ final class FakeHub: URLProtocol {
         await #expect(throws: (any Error).self) { try await install(installer(pauses: [0, 0, 0])) }
         #expect(FakeHub.asked.count == 1)
     }
+
+    /// A model published already compiled: its bundle files are fetched as they are, nothing compiles.
+    @Test func aCompiledBundleIsPlacedAsDownloaded() async throws {
+        let store = try temporaryStore()
+        let contents = [
+            "deep/v2/Net.mlmodelc/coremldata.bin": Data("x".utf8),
+            "deep/v2/Net.mlmodelc/weights/weight.bin": Data((0..<300).map { UInt8($0 % 7) }),
+            "silence.bin": Data([1, 2, 3, 4]),
+        ]
+        let sources = contents.keys.sorted().map { path in
+            let hash = SHA256.hash(data: contents[path]!).map { String(format: "%02x", $0) }.joined()
+            return RemoteFile(path, Int64(contents[path]!.count), hash)
+        }
+        let spec = ModelSpec(
+            id: "compiled", title: "Compiled", langs: [], repo: "someone/compiled", revision: "def",
+            folder: "compiled", files: ["deep/v2/Net.mlmodelc", "silence.bin"], bytes: 305, sources: sources, parts: [])
+        FakeHub.files = Dictionary(
+            uniqueKeysWithValues: contents.map { ("huggingface.co/someone/compiled/resolve/def/" + $0.key, $0.value) })
+        FakeHub.cut = [:]
+        let installer = Installer(store: store, configuration: FakeHub.configuration, pauses: []) { _ in
+            Issue.record("compiled")
+            throw ASRFailure(.failed, "no compiler")
+        }
+        try await installer.install(spec, progress: { _ in }, compiling: {})
+        #expect(store.isInstalled(spec))
+        let weights = store.folder(spec).appendingPathComponent("deep/v2/Net.mlmodelc/weights/weight.bin")
+        #expect(try Data(contentsOf: weights) == contents["deep/v2/Net.mlmodelc/weights/weight.bin"])
+        #expect(!FileManager.default.fileExists(atPath: store.root.appendingPathComponent("compiled.partial").path))
+    }
 }

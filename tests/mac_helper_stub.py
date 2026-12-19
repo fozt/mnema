@@ -105,10 +105,22 @@ for line in sys.stdin:
         progress("recognize", 1.0)
         segments = c.get("speech", replies["speech"]["value"]["segments"])
         send({{"type": "result", "value": {{"segments": segments}}}})
+    elif operation in ("diarize", "voices"):  # never downloads: no model is no_model
+        if not c["installed"].get("speakers"):
+            error("no_model")
+            continue
+        progress("load", None)
+        if operation == "diarize":
+            progress("diarize", None)
+            send(replies["diarize"])
+            continue
+        given = replies["voices"]["value"]["voices"]
+        voices = [given[i % len(given)] for i in range(len(payload["groups"]))]
+        send({{"type": "result", "value": {{"voices": voices}}}})
 """
 
 
-ALL = ("parakeet", "gigaam", "cohere", "vad")
+ALL = ("parakeet", "gigaam", "cohere", "vad", "speakers")
 
 
 class Helper:
