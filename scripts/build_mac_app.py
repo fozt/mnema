@@ -101,6 +101,20 @@ Cohere Transcribe 2.0 nano on CoreML:
 silero VAD on CoreML: https://huggingface.co/FluidInference/silero-vad-coreml
   CoreML conversion by FluidInference of silero-vad (https://github.com/snakers4/silero-vad).
   License: MIT
+
+Nemotron-3 Diarization on CoreML:
+  https://huggingface.co/FluidInference/nemotron-3-diarization-coreml
+  CoreML conversion by FluidInference of nvidia/Nemotron-3-Diarization
+  (https://huggingface.co/nvidia/Nemotron-3-Diarization) by NVIDIA.
+  License: OpenMDW-1.1, https://openmdw.ai/license/1-1/
+
+WeSpeaker speaker embedding on CoreML:
+  https://huggingface.co/FluidInference/speaker-diarization-coreml (FBank, Embedding)
+  Modified CoreML conversions by Fluid Inference of the WeSpeaker ResNet34 embedding
+  (https://github.com/wenet-e2e/wespeaker) in pyannote/speaker-diarization-community-1
+  (https://huggingface.co/pyannote/speaker-diarization-community-1) by pyannote; the repository
+  also credits BUT Speech@FIT.
+  License: CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/
 """
 
 

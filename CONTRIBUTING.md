@@ -81,8 +81,9 @@ answers and lists its models, that none of the forbidden packages is in the bund
 engine started the way the app starts it. Judge it by the exit code, and run it before any release
 tag. `--sources` also writes `third-party-sources-X.Y.Z.tar.gz` (below).
 
-The weights of the models are not in the bundle. Their attribution (CC-BY-4.0) is in
-`licenses/MODELS.txt` of the app and in the README.
+The weights of the models are not in the bundle. Their attribution and licenses (CC-BY-4.0,
+OpenMDW-1.1 and others) are in `licenses/MODELS.txt` of the app (`MODELS` in
+`scripts/build_mac_app.py`) and in the README.
 
 The README screenshots are rendered, not captured: on a Mac with Command Line Tools,
 `uv run python -m scripts.screenshots` builds the panel and the settings from invented recordings
