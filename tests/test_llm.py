@@ -148,9 +148,64 @@ def test_summary_bullet_time_is_not_a_speaker_label() -> None:
 
 
 def test_speaker_names_preserve_paragraph_times() -> None:
-    named, rule = claude._speakers("[0:12] mic: Привет\n\n[0:20] system: Да")
+    named, rule, back = claude._speakers("[0:12] mic: Привет\n\n[0:20] system: Да")
     assert named == "[0:12] Я: Привет\n\n[0:20] Собеседники: Да"
     assert "Метка «[м:сс]» в начале абзаца — время от начала записи." in rule
+    assert back == {}
+
+
+def test_numbered_speakers_are_shown_apart_and_named_labels_stay() -> None:
+    text = "[0:01] mic: Привет\n\n[0:05] system 1: Да\n\n[0:09] system 2: Нет\n\nВалерий: Ок"
+    named, rule, back = claude._speakers(text)
+    assert named == (
+        "[0:01] Я: Привет\n\n[0:05] Собеседник 1: Да\n\n[0:09] Собеседник 2: Нет\n\nВалерий: Ок"
+    )
+    assert back == {"Собеседник 1": "system 1", "Собеседник 2": "system 2"}
+    assert "разные люди" in rule
+    assert "только моя дорожка" not in rule
+
+
+def test_numbered_mic_only_is_not_one_plain_track() -> None:
+    named, rule, back = claude._speakers("mic 1: Привет\nmic 2: Да")
+    assert named == "Говорящий 1: Привет\nГоворящий 2: Да"
+    assert back == {"Говорящий 1": "mic 1", "Говорящий 2": "mic 2"}
+    assert "один из них — мой" in rule
+    named, _rule, back = claude._speakers("mic 1: Hello\nsystem 2: Fine")
+    assert named == "Speaker 1: Hello\nOther 2: Fine"
+    assert back == {"Speaker 1": "mic 1", "Other 2": "system 2"}
+    assert claude._speakers("mic: Привет\nmic: Да")[1].endswith(claude._ONE_TRACK.format(me="Я"))
+
+
+def test_summary_names_numbered_speakers(monkeypatch) -> None:
+    calls = _answers(
+        monkeypatch,
+        lambda kw: (
+            '{"speakers": {"Собеседник 2": "Валерий", "Собеседник 9": "Лишний", '
+            '"Собеседник 1": ""}, "title": "Дейли", "summary": ["Пункт."]}'
+        ),
+    )
+    result = claude.title_summary_ex("mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет")
+    assert result.speakers == {"system 2": "Валерий"}
+    assert '"speakers"' in _sys(calls[0]) and '"other"' not in _sys(calls[0])
+
+
+def test_summary_speaker_names_are_filtered() -> None:
+    labels = {"Собеседник 1": "system 1", "Собеседник 2": "system 2", "Собеседник 3": "system 3"}
+    raw = (
+        '{"speakers": {"Собеседник 1": "Пётр", "Собеседник 2": "пётр", '
+        f'"Собеседник 3": "{"Я" * 41}"}}, "title": "T"}}'
+    )
+    assert claude._parse_summary(raw, labels).speakers == {}
+    assert claude._parse_summary('{"speakers": {"Собеседник 1": " Пётр "}}', labels).speakers == {
+        "system 1": "Пётр"
+    }
+
+
+def test_summary_without_numbers_asks_other_not_speakers(monkeypatch) -> None:
+    calls = _answers(monkeypatch, lambda kw: '{"other": "мама", "title": "Т", "summary": ["П."]}')
+    result = claude.title_summary_ex("mic: Привет\nsystem: Да")
+    assert result.speakers == {}
+    assert '"other"' in _sys(calls[0]) and '"speakers"' not in _sys(calls[0])
 
 
 @pytest.mark.parametrize("timed", [False, True])
