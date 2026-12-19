@@ -730,3 +730,26 @@ private func placeholders(_ text: String) -> [String] {
     #expect(store.press(.type("д")) == .pass && !store.searching)
     #expect(store.press(.escape) == .handled && sent == [.action(key: "view_close")])
 }
+
+/// A press on a suggestion takes the field's focus first: the edit waits for the release, so the
+/// list stays and the suggestion's button picks the title instead of the typed text.
+@MainActor @Test func suggestionPressedWhileTheFieldLosesFocusIsPicked() throws {
+    guard case .state(let panel) = try Wire.decode(line: fixture("out-state-idle")) else {
+        Issue.record("not a state")
+        return
+    }
+    let field = try #require(panel.idle?.title)
+    let store = Store(panel: panel)
+    var sent: [Incoming] = []
+    store.sink = { sent.append($0) }
+    var released: [() -> Void] = []
+    store.mousePressed = { true }
+    store.afterRelease = { released.append($0) }
+    store.beginTitle(field)
+    store.titleDraft = "дей"
+    store.endTitle(field)  // focus lost on the press
+    #expect(store.titleEditing && sent.isEmpty)  // the list is still there
+    store.pickTitle(field, "Дейли")  // the button, on the release
+    released.forEach { $0() }
+    #expect(sent == [.action(key: "record_title", value: "Дейли")])
+}

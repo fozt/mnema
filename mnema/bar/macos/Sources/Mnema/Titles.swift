@@ -119,7 +119,7 @@ struct TitleRow: View {
                     text: shown, placeholder: field.placeholder, inline: .systemFont(ofSize: 13),
                     onFocus: { store.beginTitle(field) },
                     onChange: { store.titleDraft = $0 },
-                    onEnd: { store.commitTitle(field) })
+                    onEnd: { store.endTitle(field) })
                 Button {
                     store.clearTitle(field)
                 } label: {
@@ -216,7 +216,7 @@ struct InlineTitleEditor: View {
             text: store.renameDraft, placeholder: L("Recording title"), focused: true, inline: font,
             onFocus: {},
             onChange: { store.renameDraft = $0 },
-            onEnd: { store.commitRename() })
+            onEnd: { store.endRename() })
             .padding(.horizontal, -2)  // the field's own inset: the text stays where the title was
             .background(Color.accentColor.opacity(0.12), in: .rect(cornerRadius: 4))
             .anchorPreference(key: EditedField.self, value: .bounds) { $0 }

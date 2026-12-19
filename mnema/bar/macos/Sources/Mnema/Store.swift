@@ -95,17 +95,6 @@ final class Store {
         return ([], { _ in })
     }
 
-    /// A press on a suggestion (window point, top-left origin) picks it at once: waiting for the
-    /// button's release would let the field lose focus first, and the list closes before it.
-    func pickSuggestion(at point: CGPoint) -> Bool {
-        guard let frame = suggestionsFrame, frame.contains(point) else { return false }
-        let (choices, pick) = suggestions()
-        let row = Int(((point.y - frame.minY - SuggestionList.padding) / SuggestionList.row).rounded(.down))
-        guard choices.indices.contains(row) else { return false }
-        pick(choices[row].title)
-        return true
-    }
-
     /// The panel's height for this opening: the feed as laid out, at least `Metrics.minPanel` with
     /// recordings, so a recording's summary has room on the same height.
     func lockHeight(_ height: CGFloat) {
@@ -137,6 +126,34 @@ final class Store {
 
     /// The title the field shows: what is typed, else what was sent, else the engine's.
     func shownTitle(_ field: TitleField) -> String { titleDraft ?? titlePending ?? field.value }
+
+    /// The field lost focus. During a press (on a suggestion, say) the edit ends only after the
+    /// release, so the list stays and the suggestion's button gets the click.
+    func endTitle(_ field: TitleField) {
+        whenReleased { [weak self] in self?.commitTitle(field) }
+    }
+
+    func endRename() {
+        whenReleased { [weak self] in self?.commitRename() }
+    }
+
+    @ObservationIgnored var mousePressed: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
+    @ObservationIgnored var afterRelease: (@escaping () -> Void) -> Void = Store.afterMouseUp
+
+    private func whenReleased(_ run: @escaping () -> Void) {
+        if mousePressed() { afterRelease(run) } else { run() }
+    }
+
+    /// Runs once the button is up and the release has reached its view.
+    private static func afterMouseUp(_ run: @escaping () -> Void) {
+        var monitor: Any?
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { event in
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            DispatchQueue.main.async { run() }
+            return event
+        }
+    }
 
     /// Return or focus elsewhere: the typed title goes to the engine; Esc cleared the draft first.
     func commitTitle(_ field: TitleField) {
