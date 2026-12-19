@@ -43,7 +43,7 @@ from .naming import (
     titled_path,
 )
 from .persist import _atomic_bytes, summary_hint
-from .setup import PROCESSING_MARK
+from .setup import PROCESSING_MARK, name_by_summary
 from .voices import section_voices
 
 _STOP_WAIT_S = 120.0  # cancelling on the node is cooperative: the model stops at its next answer
@@ -285,7 +285,7 @@ def _has_text(path: Path) -> bool:
     return path.is_file() and bool(path.read_bytes().strip())
 
 
-def _result(base: Path, run: meta.Run) -> LiveResult:
+def _result(base: Path, run: meta.Run, speakers: dict[str, str] | None = None) -> LiveResult:
     def existing(name: str) -> Path | None:
         path = base / name
         return path if path.is_file() else None
@@ -305,6 +305,7 @@ def _result(base: Path, run: meta.Run) -> LiveResult:
         languages={label: track.lang for label, track in run.tracks.items() if track.lang},
         remarks=remarks.merged(run.notes),
         info=list(run.info),
+        speakers=speakers or {},
     )
 
 
@@ -317,7 +318,9 @@ def _safe(base: Path, names) -> None:
             raise MediaError(_("Cannot replace a recording file: {name}", name=name))
 
 
-def _apply(base: Path, pending: _Pending, answer: dict, on_base) -> tuple[Path, meta.Run]:
+def _apply(
+    base: Path, pending: _Pending, answer: dict, on_base
+) -> tuple[Path, meta.Run, dict[str, str]]:
     try:
         result = recording_result(pending.op).model_validate(answer)
         run = meta.Run.model_validate(result.run)
@@ -370,7 +373,7 @@ def _apply(base: Path, pending: _Pending, answer: dict, on_base) -> tuple[Path, 
         _atomic_bytes(
             base / meta.META_FILE, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
         )
-    return base, run
+    return base, run, getattr(result, "speakers", {})
 
 
 @contextmanager
@@ -498,10 +501,10 @@ def _process(
                 drop_request(base)
                 raise MediaError(job.get("error") or _("Processing on the server failed"))
             break
-        current, run = _apply(base, pending, job["result"], on_base)
+        current, run, speakers = _apply(base, pending, job["result"], on_base)
         client.forget(job_id)
         current = _complete(current, on_base)
-        return _result(current, run)
+        return _result(current, run, speakers)
     except BaseException as exc:
         # The rename may have finished before the metadata failed; the marker moves with it.
         if not current.exists() and pending and pending.target:
@@ -773,7 +776,9 @@ def _summary_from(
     translate) by the user's model on the server, the way "Summarize" asks for them. The server
     unavailable or refusing leaves the transcript without them, with the reason in the history
     and "Summarize" on the card; the user's own title still names the folder. A stop during
-    this step leaves the recognition processed: the exception carries it as mnema_recognized."""
+    this step leaves the recognition processed: the exception carries it as mnema_recognized.
+    The speakers this summary names are named in the transcript and the history as a summary
+    on this Mac names them; a later "Summarize" names nobody."""
     base = result.base
     assert base is not None
     status = MnemaClient(server.url, token=server.token).health()
@@ -810,6 +815,14 @@ def _summary_from(
             raise
         else:
             moved = done.base or base
+            if done.speakers:  # the first summary names speakers as on this Mac
+                with FILES_LOCK:
+                    meta.name_voices(
+                        moved,
+                        lambda voices: name_by_summary(
+                            moved / "transcript.txt", voices, done.speakers
+                        ),
+                    )
             return _moved_to(result, moved).model_copy(
                 update={
                     "transcript_txt": done.transcript_txt,

@@ -15,14 +15,14 @@ import logging
 import os
 import subprocess
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from .remarks import Remark
 
@@ -323,6 +323,22 @@ def amend(
     if video is not None:
         last["video"] = video.model_dump(mode="json")
     _write(base, data)
+
+
+def name_voices(base: Path, name: Callable[[list[SpeakerEntry]], bool]) -> None:
+    """The speakers of the last processing in the history, named in place by name; written
+    back when it named any."""
+    data = _for_write(base)
+    runs = _process_runs(data)
+    if data is None or not runs:
+        return
+    try:
+        voices = [SpeakerEntry.model_validate(v) for v in runs[-1].get("voices") or []]
+    except (ValidationError, TypeError):
+        return
+    if voices and name(voices):
+        runs[-1]["voices"] = [v.model_dump(mode="json") for v in voices]
+        _write(base, data)
 
 
 def set_video(base: Path, video: RecordedVideo) -> None:

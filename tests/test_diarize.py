@@ -23,6 +23,8 @@ import httpx
 import numpy as np
 import pytest
 
+from mnema.client import MnemaClient
+from mnema.connection import Connection
 from mnema.core import audio, backends, base, mac_helper, worker
 from mnema.core.base import noop
 from mnema.core.diarize import MAC_VOICE_MODEL, local_speakers
@@ -255,6 +257,80 @@ def test_voice_names_from_the_section_and_the_summary_names_the_rest(
     data = json.loads((summarized.base / meta.META_FILE).read_text(encoding="utf-8"))
     kinds = [(r.get("kind", "process"), bool(r.get("voices"))) for r in data["runs"]]
     assert kinds == [("process", True), ("summary", False)]
+
+
+def _connected(monkeypatch, tmp_path, *, older: bool = False) -> Connection:
+    """This Mac recognizes here and has a server connected for the user's model: a real
+    create_app over ASGI. An older server answers a summary without the speakers it named."""
+    from mnema.server import create_app
+
+    server = httpx.ASGITransport(app=create_app(tmp_path / "server"))
+
+    async def network(request: httpx.Request) -> httpx.Response:
+        response = await server.handle_async_request(request)
+        if not older or request.method != "GET" or not request.url.path.startswith("/api/jobs/"):
+            return response
+        body = json.loads(await response.aread())
+        if isinstance(body, dict) and isinstance(body.get("result"), dict):
+            body["result"].pop("speakers", None)
+        return httpx.Response(response.status_code, json=body)
+
+    monkeypatch.setenv("MNEMA_RUNNER", "http://node:8123")
+    monkeypatch.setattr(
+        recording_client,
+        "MnemaClient",
+        lambda url, *, token=None: MnemaClient(
+            url, token=token, transport=httpx.MockTransport(network)
+        ),
+    )
+    return Connection(url="http://node:8123")
+
+
+def _process_voices(folder: Path) -> list[tuple[str, str | None, str | None]]:
+    data = json.loads((folder / meta.META_FILE).read_text(encoding="utf-8"))
+    [process] = [r for r in data["runs"] if r.get("kind", "process") == "process"]
+    return [(v["label"], v["name"], v["source"]) for v in process["voices"]]
+
+
+@pytest.mark.parametrize("older", [False, True], ids=["server", "older-server"])
+def test_a_mac_with_a_server_learns_the_names_its_summary_gives(
+    monkeypatch, tmp_path, mac, older
+) -> None:
+    """A Mac with a server recognizes here and the server's model summarizes: a speaker it names
+    gets the name in the transcript and in the history's voices, as with the summary on this
+    Mac; an older server that does not tell the names changes nothing. A later "Summarize"
+    changes neither."""
+    connection = _connected(monkeypatch, tmp_path, older=older)
+    seen = _model(monkeypatch, speakers={"Собеседник 2": "Иван"})
+    result, _run, transcript = _process(_recording(tmp_path / "lib" / "Grass" / NAME))
+
+    data = json.loads((result.base / meta.META_FILE).read_text(encoding="utf-8"))
+    places = [(r.get("kind", "process"), r["settings"].get("server")) for r in data["runs"]]
+    assert places == [("process", None), ("summary", "node:8123")]
+    assert "Собеседник 2: Добрый день." in seen[0]
+    if older:
+        assert _labels(transcript) == ["system 1", "system 2", "system 3", "mic"]
+        assert _process_voices(result.base) == [
+            ("system 1", None, None),
+            ("system 2", None, None),
+            ("system 3", None, None),
+            ("mic", ME, "track"),
+        ]
+    else:
+        assert _labels(transcript) == ["system 1", "Иван", "system 3", "mic"]
+        assert "Иван: Добрый день." in transcript
+        assert _process_voices(result.base) == [
+            ("system 1", None, None),
+            ("system 2", "Иван", "llm"),
+            ("system 3", None, None),
+            ("mic", ME, "track"),
+        ]
+    voices = _process_voices(result.base)
+
+    _model(monkeypatch, speakers={"Собеседник 1": "Пётр"})
+    summarized = recording_client.summarize_on_node(result.base, connection, lang="ru")
+    assert (summarized.base / "transcript.txt").read_text(encoding="utf-8") == transcript
+    assert _process_voices(summarized.base) == voices
 
 
 def test_owner_on_a_mic_only_recording_is_written_as_mic(monkeypatch, tmp_path, mac) -> None:

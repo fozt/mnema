@@ -18,8 +18,10 @@ from pydantic import (
     AwareDatetime,
     BaseModel,
     Field,
+    SerializerFunctionWrapHandler,
     ValidationError,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -269,7 +271,7 @@ class _RecordingFinalization(_RecordingBase):
     lang: str | None = None
     summary: bool = True
     recording_error: str | None = Field(default=None, max_length=500)
-    speakers: bool = False  # tell the speakers of one track apart; a client sends it only on
+    speakers: bool = False  # tell the speakers of one track apart; a client sends it only when on
 
     @field_validator("user_title")
     @classmethod
@@ -340,6 +342,17 @@ class RecordingResult(BaseModel):
 
 
 class RecordingSummaryResult(RecordingResult):
+    # the summary model's names of numbered speakers (file label → name); an older server sends
+    # none, and an empty map is left out of the answer
+    speakers: dict[str, str] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def _named(self, handler: SerializerFunctionWrapHandler) -> dict:
+        data = handler(self)
+        if not data.get("speakers"):
+            data.pop("speakers", None)
+        return data
+
     @field_validator("files", mode="after")
     @classmethod
     def _keeps_transcript(cls, files: dict) -> dict:

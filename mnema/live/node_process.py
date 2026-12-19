@@ -90,7 +90,9 @@ def _result(
     config: LiveConfig,
     *,
     failed: bool = False,
+    speakers: dict[str, str] | None = None,
 ) -> dict:
+    """The job's answer; speakers: the summary's names of numbered speakers (recording_summary)."""
     summary_only = isinstance(params, RecordingSummaryParams) and not params.finalize
     run = meta.last(base)
     if run is None or (failed and (summary_only or run.status != "failed")):
@@ -173,12 +175,17 @@ def _result(
             run.notes.insert(0, remarks.recording_failed(params.recording_error))
     run.remarks = [r.text for r in remarks.merged(run.notes)]
     changed = not failed and base.name != params.name
-    model = (
-        RecordingSummaryResult if isinstance(params, RecordingSummaryParams) else RecordingResult
+    folder = base.name if changed else None
+    if isinstance(params, RecordingSummaryParams):
+        return RecordingSummaryResult(
+            files=files,
+            folder=folder,
+            run=run.model_dump(mode="json"),
+            speakers={} if failed else speakers or {},
+        ).model_dump(mode="json")
+    return RecordingResult(files=files, folder=folder, run=run.model_dump(mode="json")).model_dump(
+        mode="json"
     )
-    return model(
-        files=files, folder=base.name if changed else None, run=run.model_dump(mode="json")
-    ).model_dump(mode="json")
 
 
 def _place(params: RecordingParams | RecordingSummaryParams) -> remarks.Place:
@@ -307,7 +314,7 @@ def summarize_recording(path: Path, values: dict, on: Progress) -> dict:
                     on=_progress(on),
                     on_base=moved,
                 )
-            return _result(result.base or base, params, node, config)
+            return _result(result.base or base, params, node, config, speakers=result.speakers)
         except FinalizeCancelled as exc:
             raise _cancel_error(exc) from None
         except Exception as exc:  # noqa: BLE001 - a summary failure must not erase client files

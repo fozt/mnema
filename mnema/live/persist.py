@@ -6,6 +6,7 @@ ops._transcript_text.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -80,6 +81,24 @@ def write_transcript(
         return txt
     _atomic_bytes(txt, content)
     return txt
+
+
+_STARTS = re.compile(r"(\[[0-9:]+\] )([^:\n]+)(?=: )")  # "[5:55] system 2: …" of a paragraph
+
+
+def name_transcript(path: Path, names: Mapping[str, str]) -> None:
+    """transcript.txt with names in place of the labels at its paragraph starts; the words stay
+    as recognized. names: speaker label → name."""
+
+    def start(paragraph: str) -> str:
+        m = _STARTS.match(paragraph)
+        return (
+            paragraph if m is None else m[1] + (named(m[2], names) or m[2]) + paragraph[m.end() :]
+        )
+
+    text = path.read_text(encoding="utf-8")
+    if (named_text := "\n\n".join(map(start, text.split("\n\n")))) != text:
+        _atomic_bytes(path, named_text.encode("utf-8"))
 
 
 SUMMARY_TEMPLATE = ".mnema-summary.md"  # the user's summary guidance: in the library, a section

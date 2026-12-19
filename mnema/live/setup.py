@@ -30,7 +30,7 @@ from ..connection import Connection
 from ..core import audio as _audio  # noqa: F401
 from ..core.base import LANG_NAMES, MediaError, Progress, noop, phased
 from ..core.models import Segment, Transcript
-from ..core.speakers import ME, Turn, assign, label, speaker_count
+from ..core.speakers import ME, Turn, assign, label, order, speaker_count
 from ..dispatch import dispatch
 from ..i18n import _
 from ..llm import claude
@@ -705,6 +705,7 @@ def _refine_tracks(
         candidates.append((track, wav))
     if not candidates:
         on_asr(1.0, "")
+        on_speakers(1.0, "")
         return refined, warnings, languages, None
     # A chosen language applies to every track: it picks the engine under automatic choice and
     # cleans the replies; the cloud is told it. Without one each track names its own.
@@ -808,7 +809,7 @@ def _refine_tracks(
         from .persist import write_transcript
 
         try:
-            txt = write_transcript(tracks, prepared.base, prepared.lang, _names(run))
+            txt = write_transcript(tracks, prepared.base, prepared.lang, _names(run.voices))
         except OSError:
             logger.warning("could not write the transcript to %s", prepared.base, exc_info=True)
         else:
@@ -817,9 +818,9 @@ def _refine_tracks(
     return refined, warnings, languages, txt
 
 
-def _names(run: _meta.Run) -> dict[str, str]:
+def _names(voices: list[_meta.SpeakerEntry]) -> dict[str, str]:
     """Speaker label → name, as the transcript writes them."""
-    return {e.label: e.name for e in run.voices if e.name}
+    return {e.label: e.name for e in voices if e.name}
 
 
 def _speaker_track(tracks: list[Track], refined: list[str]) -> Track | None:
@@ -884,9 +885,7 @@ def _voices(
     beside, the owner's voiceprint from all of it."""
     from .voices import match
 
-    labels: dict[int, str] = {}
-    for t in turns:
-        labels.setdefault(t.speaker, label(track.label, len(labels)))
+    labels = {who: label(track.label, n) for who, n in order(turns).items()}
     groups = [
         [(t.start, t.end) for t in turns if t.speaker == who and t.end - t.start >= VOICE_SPAN_S]
         for who in labels
@@ -916,18 +915,28 @@ def _voices(
     return entries
 
 
-def _named_by_summary(run: _meta.Run, given: Mapping[str, str]) -> bool:
-    """Names the summary model gave to speakers the voice left unnamed; a name already taken
-    stays with its speaker. Whether any was given."""
-    taken = {e.name.casefold() for e in run.voices if e.name}
+def name_by_summary(
+    transcript: Path | None, voices: list[_meta.SpeakerEntry], given: Mapping[str, str]
+) -> bool:
+    """The names the summary model gave (file label → name) go to the speakers the voice left
+    unnamed (source llm); a name already taken stays with its speaker. The transcript, when
+    there is one, gets them in place of the labels. Whether any name was given."""
+    from .persist import name_transcript
+
+    taken = {e.name.casefold() for e in voices if e.name}
     added = False
-    for entry in run.voices:
+    for entry in voices:
         name = given.get(entry.label)
         if entry.name or not name or name.casefold() in taken:
             continue
         entry.name, entry.source = name, "llm"
         taken.add(name.casefold())
         added = True
+    if added and transcript is not None:
+        try:
+            name_transcript(transcript, _names(voices))
+        except OSError:
+            logger.warning("could not name speakers in %s", transcript, exc_info=True)
     return added
 
 
@@ -1038,7 +1047,7 @@ def _finalize_live(
     )
     full = " ".join(seg.text for t in tracks for seg in t.committed).strip()
     if refined:  # translation, title and summary use the labelled transcript, as in the file
-        full = dialogue_text(tracks, prepared.lang, _names(run)).strip()
+        full = dialogue_text(tracks, prepared.lang, _names(run.voices)).strip()
     final = None
     title_hint: str | None = None
     translate_failed = False
@@ -1089,13 +1098,7 @@ def _finalize_live(
         title_hint = title_hint or summary.title or None
         if summary.engine == "none" and summary.note is not None:
             refused = summary.note
-        if _named_by_summary(run, summary.speakers) and early is not None:
-            from .persist import write_transcript
-
-            try:  # the transcript with the names the summary gave
-                write_transcript(tracks, prepared.base, prepared.lang, _names(run))
-            except OSError:
-                logger.warning("could not name speakers in %s", prepared.base, exc_info=True)
+        name_by_summary(early, run.voices, summary.speakers)
     chosen = chosen_title(user_title(), part_label(base.name)) if user_title is not None else None
     t0 = time.monotonic()
     if chosen:
@@ -1138,7 +1141,7 @@ def _finalize_live(
         translation=final,
         language=prepared.lang,
         keep_transcript=early is not None,
-        names=_names(run),
+        names=_names(run.voices),
     )
     result.refined_labels = refined
     result.silent_labels = [t for t in prepared.writers if t in run.silent]
@@ -1267,7 +1270,7 @@ def summarize_folder(
         run.steps["title"] = _took(t0)
         if new != base and on_base is not None:
             on_base(new)
-    result = LiveResult(transcript_txt=new / "transcript.txt", base=new)
+    result = LiveResult(transcript_txt=new / "transcript.txt", base=new, speakers=found.speakers)
     if found.points:
         result.summary_md = write_summary(new, found.about, found.points, found.blocks)
     if translation:
