@@ -1026,11 +1026,18 @@ class BarRuntime:
 
     # ── menu actions ───────────────────────────────────────────────────────────
 
-    def handle(self, key: str) -> None:
-        """A menu item press (keys come from state.menu)."""
+    def handle(self, key: str, value: str | None = None) -> None:
+        """A menu item press (keys come from state.menu); value — the text typed with it (the
+        panel's title field and a title edited in place)."""
         idle = self.state.phase == Phase.IDLE
         if key.startswith("record:"):
-            self._record_action(key)
+            self._record_action(key, value)
+            return
+        if key == "record_title":
+            self.set_record_title(value or "")
+            return
+        if key == "view_close":
+            self.close_view()
             return
         if key.startswith(("sync_delete:", "sync_restore:")):
             _kind, revision, values = key.split(":", 2)
@@ -1359,17 +1366,54 @@ class BarRuntime:
 
             self.rename_folder(folder_of(self.state.last_result), name.strip())
 
+    def set_record_title(self, text: str) -> None:
+        """The panel's title field: the next recording's own title, or the one being made — it
+        goes to its folder at once, so processing names the folder with it and asks nothing;
+        empty — the model names it."""
+        from ..live.naming import chosen_title
+
+        self.state.title = chosen_title(text) or ""
+        with FILES_LOCK:
+            base = self._active if self.state.phase == Phase.RECORDING else None
+            if base is not None and base.is_dir():
+                self._write_title(base)
+        self._on_change()
+
+    def _write_title(self, base: Path) -> None:
+        """The panel's title as the own title of the recording folder base (under FILES_LOCK)."""
+        from ..live.recording_client import set_own_title
+
+        try:
+            set_own_title(base, self.state.title or None, create=bool(self.state.title))
+        except (OSError, MediaError):
+            logger.warning("own title of %s not saved", base, exc_info=True)
+
+    def close_view(self) -> None:
+        """Back from the recording opened in the panel to the feed."""
+        if self.state.viewing is not None:
+            self.state.viewing = None
+            self._on_change()
+
     def _task(self, record_id: str) -> _Task | None:
         with self._lock:
             return next((t for t in self._tasks if t.job.id == record_id), None)
 
-    def _record_action(self, key: str) -> None:
+    def _record_action(self, key: str, value: str | None = None) -> None:
         """A card action: the recording is looked up in the processing queue first (its folder
-        may be outside the library), then in the library."""
+        may be outside the library), then in the library. value — a title edited in place:
+        no window."""
         from .state import title_of
 
         _kind, id, action = key.split(":", 2)
+        if action == "view":  # its summary in the panel
+            self.state.viewing = id
+            self._on_change()
+            return
         task = self._task(id)
+        if action == "title" and value is not None:
+            if task is not None and value.strip() and can_relang(task.job):
+                self._set_job_title(task, value)
+            return
         if action in ("stop", "title") or action.startswith("lang:"):
             if task is not None:  # processing is over: nothing to do
                 self._job_action(task, action)
@@ -1384,6 +1428,9 @@ class BarRuntime:
             self.trash_folder(folder, record_id=id)
         elif action in ("delete_audio", "delete_video") and inside:
             self._delete_media(folder, id, Media(action.removeprefix("delete_")))
+        elif action == "rename" and value is not None:
+            if value.strip():  # an emptied field is no rename
+                self.rename_folder(folder, value.strip(), record_id=id)
         elif action == "rename":
             self._ask_title(
                 f"rename:{id}",
@@ -2637,6 +2684,8 @@ class BarRuntime:
         with FILES_LOCK:
             base = live_base(None, section=self._record_section())
             self._active = base
+            if self.state.title:  # typed before the start: the folder carries it from the start
+                self._write_title(base)
         if config.screen:
             screen = partial(self._platform.screen, quality=self.prefs.video_quality)
             prepared = build_live(config, base=base, screen=screen)
@@ -2716,7 +2765,9 @@ class BarRuntime:
             if not self.quit_requested:  # quitting: the recording is saved, process it later
                 with FILES_LOCK:
                     job = Job(id=self._identity(prepared.base), folder=prepared.base)
-                self._enqueue(_Task(job, prepared=prepared, tracks=tracks))
+                    task = _Task(job, prepared=prepared, tracks=tracks)
+                    task.named_by_user = bool(self.state.title)  # no title window afterwards
+                self._enqueue(task)
         except Exception as e:  # noqa: BLE001 - background worker: the error in the menu
             logger.exception("menu bar recording failed")
             prepared = prepared or self._prepared
@@ -2747,6 +2798,7 @@ class BarRuntime:
                 self.state.phase = Phase.IDLE
                 self.state.meters = []
                 self.state.paused = False
+                self.state.title = ""  # the next recording starts untitled
             self._on_change()
 
     def _ask_result_title(self, task: _Task, path: Path) -> None:

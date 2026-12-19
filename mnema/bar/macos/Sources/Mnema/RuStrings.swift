@@ -33,7 +33,11 @@ let ruStrings: [String: String] = [
     "All sections": "Все разделы",
     "Nothing found": "Ничего не найдено",
     "Section is empty": "Раздел пуст",
-    "Opens the recording folder": "Открывает папку записи",
+    "Opens the recording summary": "Открывает пересказ записи",
+    "Clear title": "Очистить название",
+    "Recording title": "Название записи",
+    "Rename": "Переименовать",
+    "Copied": "Скопировано",
     "{n}%": "{n} %",
 
     // Settings

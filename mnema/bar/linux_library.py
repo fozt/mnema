@@ -178,12 +178,14 @@ class LibraryWindow:
             if card.tooltip:
                 frame.set_tooltip_text(card.tooltip)
             row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=12)
-            title = Gtk.Button(label=card.title)  # a click opens the recording folder
+            # a click opens the recording folder (the Mac opens its summary in the panel)
+            title = Gtk.Button(label=card.title)
             title.set_relief(Gtk.ReliefStyle.NONE)
             title.set_sensitive(card.open_key is not None)
+            folder = f"record:{card.id}:folder" if card.open_key else None
             title.connect(
                 "clicked",
-                lambda *_args, key=card.open_key: self._on_action(key) if key else None,
+                lambda *_args, key=folder: self._on_action(key) if key else None,
             )
             row.pack_start(title, False, False, 0)
             for text in (card_subtitle(card, section), card.detail):

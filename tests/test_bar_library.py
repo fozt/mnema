@@ -176,7 +176,7 @@ def test_summary_only_record_opens_summary_and_bare_audio_sorts_with_aware_meta(
     cards = library(tmp_path).cards
     assert len(cards) == 2
     card = next(c for c in model(tmp_path).cards if c.title == "Синхронизировано")
-    assert card.open_key == f"record:{card.id}:folder"
+    assert card.open_key == f"record:{card.id}:view"
     assert [b.key for b in card.menu[:2]] == [
         f"record:{card.id}:summary", f"record:{card.id}:folder",
     ]  # fmt: skip

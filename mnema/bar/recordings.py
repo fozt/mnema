@@ -48,6 +48,7 @@ class RecordingCard(BaseModel):
     time_known: bool = True  # False: only the date is known (from the folder name)
     seconds: float  # meta.recording_seconds; 0: unknown
     gist: str  # from summary.txt
+    summary: str = ""  # summary.txt as is: the panel shows it when the recording is opened
     has_text: bool
     has_summary: bool
     remarks: list[str]  # processing remarks, full text
@@ -221,7 +222,8 @@ def _card(folder: Path, files: dict[str, os.stat_result]) -> RecordingCard | Non
         started=when,
         time_known=time_known,
         seconds=meta.recording_seconds(wav, data),
-        gist=_gist(read(FileName.SUMMARY)),
+        gist=_gist(summary := read(FileName.SUMMARY)),
+        summary=summary,
         has_text=has_text,
         has_summary=has_summary,
         has_audio=bool(audio),

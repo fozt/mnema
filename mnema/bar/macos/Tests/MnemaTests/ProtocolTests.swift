@@ -29,7 +29,10 @@ func fixture(_ name: String) throws -> Data {
     #expect(panel.screen == .idle)
     #expect(panel.version == Wire.version)  // an app built from the same sources is not out of date
     #expect(panel.cards.count == 4)
-    #expect(panel.cards.allSatisfy { $0.openKey?.hasSuffix(":folder") == true })  // a click opens the folder
+    #expect(panel.cards.allSatisfy { $0.openKey?.hasSuffix(":view") == true })  // a click opens the summary
+    #expect(panel.cards[0].renameKey == panel.cards[0].menu.first { $0.title == "Переименовать…" }?.key)
+    #expect(panel.idle?.title?.placeholder == "Придумает модель")
+    #expect(panel.titles.first?.titles.first == TitleChoice(title: "Дейли", count: 42))
     #expect(panel.cards[0].menu.prefix(3).map(\.title) == ["Открыть пересказ", "Открыть расшифровку", "Открыть папку"])
     #expect(panel.cards[0].menu.filter(\.divider).map(\.title) == ["Переименовать…", "Удалить звук"])
     #expect(panel.cards[0].menu.suffix(3).map(\.role) == [.destructive, .destructive, .destructive])
@@ -209,8 +212,8 @@ func fixture(_ name: String) throws -> Data {
     #expect(store.press(.quit) == .handled && sent == [.action(key: "quit")])
     store.press(.find)
     store.recordingQuery = "Release"
-    store.openFirstMatch()  // Return: the first match's folder
-    #expect(sent.last == .action(key: "record:00000000-0000-4000-8000-000000000003:folder"))
+    store.openFirstMatch()  // Return: the first match in the panel
+    #expect(sent.last == .action(key: "record:00000000-0000-4000-8000-000000000003:view"))
     let empty = Store(panel: { var p = panel; p.cards = []; return p }())
     #expect(empty.press(.type("д")) == .pass && !empty.searching)  // nothing to search
 }
@@ -450,6 +453,7 @@ func connectionForm() throws -> FormAsk {
     let submitted = ["connection": "http://srv:8000#invite=test-invite"]
     let cases: [(Incoming, String)] = [
         (.action(key: "start"), "in-action"),
+        (.action(key: "record_title", value: "Дейли"), "in-action-title"),
         (.formEvent(id: 7, rev: 3, op: "submit", values: submitted), "in-form-submit"),
         (.formEvent(id: 7, rev: 4, op: "force", values: submitted), "in-form-force"),
         (.answer(id: 2, value: .null), "in-answer-cancel"),
@@ -602,4 +606,104 @@ private func placeholders(_ text: String) -> [String] {
         return
     }
     #expect(kind == "someday")
+}
+
+/// The title field suggests a section's repeated titles while empty, and every title containing
+/// the typed text once something is typed; the title already typed is not offered again.
+@Test func titleSuggestionsFollowTheTypedText() {
+    let titles = [
+        TitleChoice(title: "Дейли", count: 42), TitleChoice(title: "ИИ созвон", count: 3),
+        TitleChoice(title: "Планирование", count: 1), TitleChoice(title: "Дейли с Гошей", count: 1),
+    ]
+    #expect(TitleSuggest.of(titles, typed: "  ").map(\.title) == ["Дейли", "ИИ созвон"])
+    #expect(TitleSuggest.of(titles, typed: "дей").map(\.title) == ["Дейли", "Дейли с Гошей"])
+    #expect(TitleSuggest.of(titles, typed: "дейли").map(\.title) == ["Дейли с Гошей"])
+    let many = (1...10).map { TitleChoice(title: "Созвон \($0)", count: 2) }
+    #expect(TitleSuggest.of(many, typed: "").count == TitleSuggest.limit)
+}
+
+/// The title field sends what was typed when it is left, a picked title at once, nothing when
+/// unchanged; Esc drops the draft. A sent title stays in the field until the engine has it, so
+/// the field never flashes its old value.
+@MainActor @Test func titleFieldSendsTheTypedTitle() throws {
+    guard case .state(var panel) = try Wire.decode(line: fixture("out-state-idle")) else {
+        Issue.record("not a state")
+        return
+    }
+    let field = try #require(panel.idle?.title)
+    let store = Store(panel: panel)
+    var sent: [Incoming] = []
+    store.sink = { sent.append($0) }
+    store.beginTitle(field)
+    store.commitTitle(field)  // left without typing
+    #expect(sent.isEmpty && !store.titleEditing)
+    store.beginTitle(field)
+    store.titleDraft = " Дейли "
+    store.commitTitle(field)
+    #expect(sent == [.action(key: "record_title", value: "Дейли")])
+    #expect(store.shownTitle(field) == "Дейли")  // before the engine answers
+    panel.idle?.title?.value = "Дейли"
+    store.panel = panel
+    let typed = try #require(store.panel?.idle?.title)
+    #expect(store.titlePending == nil && store.shownTitle(typed) == "Дейли")
+    store.beginTitle(typed)
+    store.titleDraft = "Черновик"
+    #expect(store.press(.escape) == .handled && store.titleDraft == nil && !store.titleEditing)
+    store.commitTitle(typed)  // the field ends editing after Esc: nothing more is sent
+    store.pickTitle(typed, "ИИ созвон")
+    #expect(sent.last == .action(key: "record_title", value: "ИИ созвон") && sent.count == 2)
+    store.clearTitle(typed)
+    #expect(sent.last == .action(key: "record_title", value: "") && store.shownTitle(typed) == "")
+}
+
+/// A card's title edited in place: Return renames, an emptied or unchanged title does not, Esc
+/// cancels, a picked title renames at once.
+@MainActor @Test func titleEditedInPlaceRenames() {
+    let store = Store()
+    var sent: [Incoming] = []
+    store.sink = { sent.append($0) }
+    let key = "record:a:rename"
+    func target(_ title: String) -> RenameTarget {
+        RenameTarget(id: "a", key: key, original: title, section: "Grass")
+    }
+    store.beginRename(target("Дейли"))
+    store.commitRename()
+    store.beginRename(target("Дейли"))
+    store.renameDraft = "  "
+    store.commitRename()
+    #expect(sent.isEmpty && store.renaming == nil)
+    store.beginRename(target(""))
+    #expect(store.press(.escape) == .handled && store.renaming == nil && store.renameTarget == nil)
+    store.beginRename(target(""))
+    store.renameDraft = "Планёрка"
+    store.commitRename()
+    store.beginRename(target("Планёрка"))
+    store.commitRename(title: "Дейли")
+    #expect(sent == [.action(key: key, value: "Планёрка"), .action(key: key, value: "Дейли")])
+
+    // one title at a time: the panel's title field ends a rename, keeping what was typed
+    let field = TitleField(key: "record_title", value: "", placeholder: "", section: "Grass")
+    store.beginRename(target("Дейли"))
+    store.renameDraft = "Дейли с Гошей"
+    store.beginTitle(field)
+    #expect(store.renaming == nil && store.titleEditing)
+    #expect(sent.last == .action(key: key, value: "Дейли с Гошей"))
+}
+
+/// The opened recording: its summary by points; Esc and letters do not reach the hidden feed,
+/// Esc goes back.
+@MainActor @Test func openedRecordingShowsTheSummaryAndEscGoesBack() throws {
+    guard case .state(let panel) = try Wire.decode(line: fixture("out-state-view")) else {
+        Issue.record("not a state")
+        return
+    }
+    let view = try #require(panel.view)
+    #expect(view.lines.map(\.kind) == [.text, .point, .sub, .sub, .point, .sub])
+    #expect(view.lines[4].at == "7:40" && view.copyTitle == "Копировать")
+    #expect(view.buttons.map(\.title) == ["Расшифровка", "Папка"])
+    let store = Store(panel: panel)
+    var sent: [Incoming] = []
+    store.sink = { sent.append($0) }
+    #expect(store.press(.type("д")) == .pass && !store.searching)
+    #expect(store.press(.escape) == .handled && sent == [.action(key: "view_close")])
 }

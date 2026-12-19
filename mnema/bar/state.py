@@ -227,6 +227,10 @@ class BarState(BaseModel):
     # recording → the server that did not answer: "<server> is unavailable", Retry, Choose server
     unreachable: dict[Path, str] = Field(default_factory=dict)
     error: str = ""
+    # the user's title of the next recording (idle) or of the one being made; empty: the model
+    # names it
+    title: str = ""
+    viewing: str | None = None  # the id of the recording opened in the panel (its summary)
     sync_revision: int = 0  # UI only: revision of the selected connection
     sync_missing: list[str] = Field(default_factory=list)
     sync_other_library: int | None = None  # the server has another library: local recordings

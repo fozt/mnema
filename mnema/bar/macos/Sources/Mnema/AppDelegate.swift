@@ -30,14 +30,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let store = Self.store
         store.sink = { [weak self] msg in
             if case .panel(let open) = msg { self?.panelOpen = open }
-            if case .action(let key) = msg,
+            if case .action(let key, _) = msg,
                 ScreenAccess.shouldAsk(key: key, panel: store.panel, granted: ScreenAccess.granted)
             {
                 ScreenAccess.ask()  // turned on: granting now leaves time to restart before a recording
             }
             self?.bridge.send(msg)
             if case .panel(true) = msg { self?.reportScreenAccess() }  // granted in System Settings
-            if case .action("toggle_screen") = msg { self?.reportScreenAccess() }
+            if case .action("toggle_screen", _) = msg { self?.reportScreenAccess() }
         }
         store.onRestart = { [weak self] in self?.startEngine() }
         store.onOpenLog = { [weak self] in

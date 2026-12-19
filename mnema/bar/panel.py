@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import textwrap
+import unicodedata
 from datetime import datetime, timedelta
 
 from ..connection import VersionGap, version_gap
@@ -20,11 +21,16 @@ from .protocol import (
     Notice,
     PanelModel,
     RecordingView,
+    RecordView,
     Role,
+    SectionTitles,
     SettingsField,
     SettingsModel,
     Source,
     StatusItem,
+    SummaryLine,
+    TitleChoice,
+    TitleField,
 )
 from .recordings import Media, RecordingCard, removable
 from .settings_model import server_label
@@ -69,6 +75,9 @@ _SYMBOLS = {
     "screen": ("display", "rectangle.slash"),
 }
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s")
+_TAKEN = re.compile(r"\s\(\d+\)$")  # "… (2)" of a taken folder name
+_POINT_TIME = re.compile(r"\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*")
+TITLES_LIMIT = 100  # titles of a section sent to the app
 OPEN_VIDEO = "Open video"
 DELETE_AUDIO = "Delete audio"
 DELETE_VIDEO = "Delete video"
@@ -183,6 +192,70 @@ def _move_menu(c: RecordingCard, sections: list[str], *, enabled: bool) -> Butto
     )
 
 
+def _base_title(title: str) -> str:
+    """A recording's title without its part label and the "(2)" of a taken name; composed
+    letters (folder names from Finder keep "й" as "и" and a breve)."""
+    from ..live.naming import part_label
+
+    title = unicodedata.normalize("NFC", title)
+    part = part_label(title)
+    if part and title.endswith(part):
+        title = title.removesuffix(part)
+    return _TAKEN.sub("", title.strip()).strip()
+
+
+def section_titles(cards: list[RecordingCard]) -> list[SectionTitles]:
+    """Titles per section, frequent first, then the recent ones; the letter case of the latest
+    recording; recordings named by time have none."""
+    found: dict[str, dict[str, tuple[str, int, datetime]]] = {}
+    for c in sorted(cards, key=lambda c: c.started):  # the latest spelling wins
+        title = _base_title(c.title or "")
+        if not title:
+            continue
+        titles = found.setdefault(c.section, {})
+        _old, count, _when = titles.get(title.casefold(), ("", 0, c.started))
+        titles[title.casefold()] = (title, count + 1, c.started)
+    return [
+        SectionTitles(
+            section=section,
+            titles=[
+                TitleChoice(title=title, count=count)
+                for title, count, _when in sorted(
+                    titles.values(), key=lambda t: (-t[1], -t[2].timestamp())
+                )[:TITLES_LIMIT]
+            ],
+        )
+        for section, titles in sorted(found.items())
+    ]
+
+
+def summary_lines(text: str) -> list[SummaryLine]:
+    """summary.txt for the panel: paragraphs, "- " points (a leading "[7:40]" is the point's
+    time) and indented points under them; a line that goes on after a point or a paragraph is
+    joined to it."""
+    lines: list[SummaryLine] = []
+    open_block = False  # the previous line belongs to the last block
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not stripped:
+            open_block = False
+            continue
+        bullet = stripped.startswith(("- ", "* ")) and stripped[2:].strip()
+        if bullet:
+            body = stripped[2:].strip()
+            at = ""
+            if m := _POINT_TIME.match(body):
+                at, body = m[1], body[m.end() :]
+            sub = raw[:1].isspace() and any(x.kind != "text" for x in lines)
+            lines.append(SummaryLine(kind="sub" if sub else "point", text=body, at=at))
+        elif open_block and lines:
+            lines[-1].text = f"{lines[-1].text} {stripped}"
+        else:
+            lines.append(SummaryLine(kind="text", text=stripped))
+        open_block = True
+    return lines
+
+
 def _card(
     c: RecordingCard,
     *,
@@ -260,6 +333,7 @@ def _card(
         inline = [retry]
         menu[0] = menu[0].model_copy(update={"divider": True})
         menu = [retry, choose, *menu]
+    renames = rename.key
     busy, progress = False, None
     if job is not None:
         detail, detail_warn, status, inline = _(QUEUED), False, _(QUEUED), []
@@ -267,6 +341,7 @@ def _card(
             busy, progress = True, processing_step(job)[1]
             detail = status = step_line(job)
             menu = _running_menu(c, job)
+            renames = key("title") if can_relang(job) else None
         else:
             unqueue = Button(key=key("stop"), title=_(UNQUEUE))
             trash = trash.model_copy(update={"divider": True})
@@ -282,7 +357,9 @@ def _card(
         status=status,
         warn=bool(remarks),
         remarks=remarks,
-        open_key=key("folder"),
+        open_key=key("view"),
+        rename_key=renames,
+        title_value=c.title or "",
         buttons=inline,
         menu=menu,
         detail=detail,
@@ -335,6 +412,44 @@ def _section(prefs: BarPrefs, sections: list[str]) -> SettingsField | None:
             )
             for name in ("", *sections)
         ],
+    )
+
+
+def _title_field(state: BarState, section: str) -> TitleField:
+    return TitleField(
+        key="record_title",
+        value=state.title,
+        placeholder=_("The model will name it"),
+        section=section,
+    )
+
+
+def _view(c: RecordingCard, card: Card) -> RecordView:
+    """The recording opened from the feed: the whole summary, or the card's state when there is
+    none; under it the card's button, the transcript and the folder; the card's menu."""
+    keys = {b.key for b in card.menu}
+    buttons = list(card.buttons)
+    for action, label in (("transcript", _("Transcript")), ("folder", _("Folder"))):
+        key = f"record:{c.id}:{action}"
+        if key in keys:
+            buttons.append(Button(key=key, title=label))
+    summary = c.summary.strip() if c.has_summary and not card.busy else ""
+    return RecordView(
+        id=c.id,
+        back=Button(key="view_close", title=_("Recordings"), symbol="chevron.left"),
+        title=card.title,
+        subtitle=card_subtitle(card, None),
+        rename_key=card.rename_key,
+        title_value=card.title_value,
+        lines=summary_lines(summary),
+        text=summary,
+        copy_title=_("Copy") if summary else "",
+        detail="" if summary else card.detail,
+        detail_warn=False if summary else card.detail_warn,
+        busy=card.busy,
+        progress=card.progress,
+        buttons=buttons,
+        menu=card.menu,
     )
 
 
@@ -448,6 +563,7 @@ def panel_model(
             timer=fmt_elapsed(state.elapsed),
             paused=state.paused,
             sources=[_live_source(m) for m in meters],
+            title=_title_field(state, record_section(prefs, sorted(set(sections or [])))),
             buttons=[
                 pause,
                 Button(key="stop", title=_("Stop"), role=Role.PRIMARY, symbol="stop.fill"),
@@ -477,6 +593,7 @@ def panel_model(
                 *([_screen_source(prefs, env)] if env.mac else []),
             ],
             section=_section(prefs, sorted(set(sections or []))),
+            title=_title_field(state, record_section(prefs, sorted(set(sections or [])))),
         )
 
     all_sections = sorted(set(sections or []) | {c.section for c in cards if c.section})
@@ -492,6 +609,14 @@ def panel_model(
         )
         for c in cards
     ]
+    view = next(
+        (
+            _view(c, card)
+            for c, card in zip(cards, shown_cards, strict=True)
+            if c.id == state.viewing
+        ),
+        None,
+    )
     return PanelModel(
         screen=screen,
         status=StatusItem.model_validate(t.model_dump() | {"tooltip": tooltip}),
@@ -502,6 +627,8 @@ def panel_model(
         recording=recording,
         cards=shown_cards,
         sections=all_sections,
+        titles=section_titles(cards),
+        view=view,
         # shown whenever there are recordings: with nothing to delete a notice says why
         # (cleanup_plan)
         cleanup=Button(

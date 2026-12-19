@@ -369,7 +369,7 @@ class Engine:
         if kind == "action":
             key = msg.key
             if self._allowed(key):
-                rt.handle(key)
+                rt.handle(key, msg.value)
                 if key.startswith(_FOLDER_PREFIXES):
                     self._feed = None  # the folder was renamed or taken for processing
             else:
@@ -387,6 +387,8 @@ class Engine:
             self._open = msg.open
             if msg.open:
                 self._feed = None  # opened: refresh the feed
+            else:  # the panel opens on the feed again
+                rt.close_view()
         elif kind == "tick":
             rt.tick()
         elif kind == "eof":  # the app closed: cancel windows, save the recording

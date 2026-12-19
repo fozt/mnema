@@ -11,6 +11,9 @@ import SwiftUI
 final class Store {
     var panel: PanelModel? {
         didSet {
+            // the engine has the sent title: the field shows the engine's value again
+            let value = panel?.idle?.title?.value ?? panel?.recording?.title?.value
+            if titlePending != nil, value == titlePending { titlePending = nil }
             if let selected = recordingSection, !librarySections.contains(selected) {
                 recordingSection = nil
             }
@@ -22,13 +25,26 @@ final class Store {
     var settingsTab = "record"
     var settingsRequests = 0  // bumped on every SettingsMsg; the panel opens the window
     var recordingQuery = ""
-    var recordingSection: String?  // nil is all; an empty string is the root
+    var recordingSection: String? {  // nil is all; an empty string is the root
+        didSet { if recordingSection != oldValue { panelHeight = nil } }  // fitted to the section anew
+    }
+    /// The panel's height while it is open: typing, suggestions and moving between the feed and
+    /// a recording do not resize the window; nil until the feed is first laid out.
+    var panelHeight: CGFloat?
     var searching = false  // the list header turned into a search field
     var listHeightLock: CGFloat?  // list height frozen while searching so the window does not jump
     var form: LiveForm?  // the open form window (a sheet over settings)
+    var titleDraft: String?  // typed in the panel's title field; nil: the engine's value
+    var titlePending: String?  // sent to the engine, shown until its state carries it
+    var titleField: TitleField?  // the title field being edited: its suggestions show
+    var renaming: String?  // the id of the recording whose title is edited in place
+    var renameDraft = ""
+    var renameTarget: RenameTarget?  // the key, title and section of that recording
+    @ObservationIgnored var suggestionsFrame: CGRect?  // the suggestion list in the window
     var formID: Int?  // the window id until onDismiss, when `form` is already nil
 
     @ObservationIgnored var listHeight: CGFloat = 0  // the last shown list height
+    @ObservationIgnored private var measured: CGFloat = 0  // the panel's last natural height
     @ObservationIgnored let keys = PanelKeys()
     @ObservationIgnored var sink: (Incoming) -> Void = { _ in }
     @ObservationIgnored var onRestart: () -> Void = {}
@@ -49,7 +65,104 @@ final class Store {
         if inserted != shown { inserted = shown }
     }
 
-    func send(_ key: String) { sink(.action(key: key)) }
+    /// A press elsewhere in the panel ends an edit first: what was typed is kept, the list closes.
+    func send(_ key: String) {
+        if titleEditing || renaming != nil { keys.window?.makeFirstResponder(nil) }
+        sink(.action(key: key))
+    }
+    func send(_ key: String, value: String) { sink(.action(key: key, value: value)) }
+
+    var titleEditing: Bool { titleField != nil }
+
+    func inSuggestions(_ point: CGPoint) -> Bool { suggestionsFrame?.contains(point) ?? false }
+
+    /// The panel's height for this opening: the feed as laid out, at least `Metrics.minPanel` with
+    /// recordings, so a recording's summary has room on the same height.
+    func lockHeight(_ height: CGFloat) {
+        guard panelHeight == nil, height > 0 else { return }
+        measured = height
+        // on the next turn, when the feed has measured its cards: the height it settled on
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.panelHeight == nil, let panel = self.panel, panel.view == nil,
+                !self.hasRecords || self.listHeight > 0
+            else { return }
+            let screen = NSScreen.main?.visibleFrame.height ?? 800
+            let least = self.hasRecords ? Metrics.minPanel : self.measured
+            self.panelHeight = min(max(self.measured, least), screen - 48)
+        }
+    }
+
+    /// The section's titles for suggestions, frequent first.
+    func titles(section: String) -> [TitleChoice] {
+        panel?.titles.first { $0.section == section }?.titles ?? []
+    }
+
+    // ── the title field: the next recording or the one being made ──
+
+    func beginTitle(_ field: TitleField) {
+        if renaming != nil { commitRename() }  // one title is edited at a time
+        if titleDraft == nil { titleDraft = titlePending ?? field.value }
+        titleField = field
+    }
+
+    /// The title the field shows: what is typed, else what was sent, else the engine's.
+    func shownTitle(_ field: TitleField) -> String { titleDraft ?? titlePending ?? field.value }
+
+    /// Return or focus elsewhere: the typed title goes to the engine; Esc cleared the draft first.
+    func commitTitle(_ field: TitleField) {
+        titleField = nil
+        guard let draft = titleDraft else { return }
+        titleDraft = nil
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        setTitle(field, text)
+    }
+
+    func pickTitle(_ field: TitleField, _ title: String) {
+        titleDraft = nil
+        titleField = nil
+        setTitle(field, title)
+        keys.window?.makeFirstResponder(nil)
+    }
+
+    func clearTitle(_ field: TitleField) {
+        titleDraft = nil
+        setTitle(field, "")
+    }
+
+    private func setTitle(_ field: TitleField, _ text: String) {
+        guard text != (titlePending ?? field.value) else { return }
+        titlePending = text
+        send(field.key, value: text)
+    }
+
+    func cancelTitle() {
+        titleDraft = nil
+        titleField = nil
+        keys.window?.makeFirstResponder(nil)
+    }
+
+    // ── a title edited in place: a card or the opened recording ──
+
+    func beginRename(_ target: RenameTarget) {
+        if titleEditing || renaming != nil { keys.window?.makeFirstResponder(nil) }  // one at a time
+        renaming = target.id
+        renameTarget = target
+        renameDraft = target.original
+    }
+
+    /// Return, focus elsewhere or a picked title: an emptied or unchanged title renames nothing.
+    func commitRename(title: String? = nil) {
+        guard renaming != nil, let target = renameTarget else { return }
+        renaming = nil
+        renameTarget = nil
+        let text = (title ?? renameDraft).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty, text != target.original { send(target.key, value: text) }
+    }
+
+    func cancelRename() {
+        renaming = nil
+        renameTarget = nil
+    }
     func answer(_ id: Int, _ value: JSONValue) { sink(.answer(id: id, value: value)) }
     /// The panel opened or closed: panel keys work only while it is visible; on close the search
     /// closes and the selected section stays.
@@ -60,6 +173,7 @@ final class Store {
         } else {
             keys.remove()
             closeSearch()
+            panelHeight = nil  // the next opening fits the feed anew
         }
     }
 
@@ -81,7 +195,7 @@ final class Store {
         listHeightLock = nil
     }
 
-    /// Return in the search field opens the first match's folder.
+    /// Return in the search field opens the first match in the panel.
     func openFirstMatch() {
         if let key = libraryCards.first?.openKey { send(key) }
     }
@@ -89,7 +203,19 @@ final class Store {
     /// A panel key (PanelKeys). Esc clears the search, then closes it, then closes the panel.
     func press(_ key: PanelKey) -> PanelKey.Result {
         switch key {
-        case .escape:
+        case .escape:  // an edit first, then the opened recording, then the search
+            if renaming != nil {
+                cancelRename()
+                return .handled
+            }
+            if titleEditing {
+                cancelTitle()
+                return .handled
+            }
+            if let view = panel?.view {
+                send(view.back.key)
+                return .handled
+            }
             guard searching else { return .closePanel }
             if recordingQuery.isEmpty { closeSearch() } else { recordingQuery = "" }
         case .find:
@@ -99,7 +225,7 @@ final class Store {
         case .quit:  // with no engine to answer quit, quit directly
             if engineDown || outdated { onTerminate() } else { send("quit") }
         case .type(let text):
-            guard hasRecords else { return .pass }
+            guard hasRecords, panel?.view == nil else { return .pass }
             openSearch()
             recordingQuery += text
         case .pass:
@@ -241,4 +367,13 @@ extension FormField {
     func accepts(_ value: String) -> Bool {
         kind != .choice || choices.contains { $0.key == value }
     }
+}
+
+/// A recording whose title is edited in place: its rename key, the title it starts with, the
+/// section whose titles are suggested.
+struct RenameTarget: Equatable {
+    let id: String
+    let key: String
+    let original: String
+    let section: String
 }
