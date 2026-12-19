@@ -38,8 +38,31 @@ public enum ASRWire {
             return .transcribe(id: try text("id"), wavs: wavs, lang: (lang as? String).flatMap { $0.isEmpty ? nil : $0 })
         case "speech":
             return .speech(wav: try text("wav"))
+        case "diarize":
+            return .diarize(wav: try text("wav"))
+        case "voices":
+            let wav = try text("wav")
+            guard let groups = payload["groups"] as? [Any] else {
+                throw ASRFailure(.protocol, "voices needs a list of groups")
+            }
+            return .voices(wav: wav, groups: try groups.map(spans))
         default:
             throw ASRFailure(.protocol, "unknown operation \(operation)")
+        }
+    }
+
+    /// A group of spans: [[start, end], …] in seconds, each ending after it starts.
+    private static func spans(_ group: Any) throws -> [VoiceSpan] {
+        guard let pairs = group as? [Any] else { throw ASRFailure(.protocol, "a group is not a list of spans") }
+        return try pairs.map { pair in
+            guard let numbers = pair as? [NSNumber], numbers.count == 2,
+                CFGetTypeID(numbers[0]) != CFBooleanGetTypeID(), CFGetTypeID(numbers[1]) != CFBooleanGetTypeID()
+            else { throw ASRFailure(.protocol, "a span is not [start, end]") }
+            let span = VoiceSpan(start: numbers[0].doubleValue, end: numbers[1].doubleValue)
+            guard span.start.isFinite, span.end.isFinite, span.start >= 0, span.end >= span.start else {
+                throw ASRFailure(.protocol, "a span ends before it starts")
+            }
+            return span
         }
     }
 
@@ -62,10 +85,14 @@ public enum Request: Equatable, Sendable {
     case transcribe(id: String, wavs: [String], lang: String? = nil)
     /// Raw speech segments in samples at 16 kHz; Python groups them.
     case speech(wav: String)
+    /// Who speaks when in a track.
+    case diarize(wav: String)
+    /// A voiceprint of each group: the spans of one speaker of the track.
+    case voices(wav: String, groups: [[VoiceSpan]])
 }
 
 public enum Stage: String, Codable, Sendable {
-    case download, load, recognize
+    case download, load, recognize, diarize
 }
 
 public enum Reply: Sendable {
@@ -76,6 +103,9 @@ public enum Reply: Sendable {
     /// Words of each track, in the order of the request's wavs.
     case transcribed([[Word]])
     case speech([SpeechSegment])
+    case turns([SpeakerTurn])
+    /// One voiceprint per group of the request, nil for a group with too little speech.
+    case voices([String?])
     case error(ASRFailure)
 }
 
@@ -148,12 +178,65 @@ public struct SpeechSegment: Codable, Equatable, Sendable {
     }
 }
 
+/// A stretch of a track in seconds.
+public struct VoiceSpan: Equatable, Sendable {
+    public let start: Double
+    public let end: Double
+
+    public init(start: Double, end: Double) {
+        self.start = start
+        self.end = end
+    }
+
+    public var duration: Double { end - start }
+}
+
+/// One speaker's stretch of a track: seconds and the speaker, encoded as [start, end, speaker].
+public struct SpeakerTurn: Codable, Equatable, Sendable {
+    public let start: Double
+    public let end: Double
+    /// From 0, in the order the speakers first speak.
+    public let speaker: Int
+
+    public init(start: Double, end: Double, speaker: Int) {
+        // Frames of 10 ms counted in Float: milliseconds keep them exact and the JSON short.
+        self.start = (start * 1000).rounded() / 1000
+        self.end = (end * 1000).rounded() / 1000
+        self.speaker = speaker
+    }
+
+    /// Turns by their start, speakers renumbered from 0 by their first turn, without gaps.
+    public static func arranged(_ turns: [SpeakerTurn]) -> [SpeakerTurn] {
+        let sorted = turns.sorted { ($0.start, $0.end, $0.speaker) < ($1.start, $1.end, $1.speaker) }
+        var numbers: [Int: Int] = [:]
+        return sorted.map { turn in
+            let number = numbers[turn.speaker] ?? numbers.count
+            numbers[turn.speaker] = number
+            return SpeakerTurn(start: turn.start, end: turn.end, speaker: number)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        var triple = try decoder.unkeyedContainer()
+        self.init(
+            start: try triple.decode(Double.self), end: try triple.decode(Double.self),
+            speaker: try triple.decode(Int.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var triple = encoder.unkeyedContainer()
+        try triple.encode(start)
+        try triple.encode(end)
+        try triple.encode(speaker)
+    }
+}
+
 private struct Envelope: Encodable {
     let reply: Reply
 
     private enum Key: String, CodingKey {
         case v, type, stage, fraction, value, code, detail
-        case ok, tracks, words, segments
+        case ok, tracks, words, segments, turns, voices
     }
 
     private struct Track: Encodable {
@@ -187,6 +270,14 @@ private struct Envelope: Encodable {
             try c.encode("result", forKey: .type)
             var value = c.nestedContainer(keyedBy: Key.self, forKey: .value)
             try value.encode(segments, forKey: .segments)
+        case .turns(let turns):
+            try c.encode("result", forKey: .type)
+            var value = c.nestedContainer(keyedBy: Key.self, forKey: .value)
+            try value.encode(turns, forKey: .turns)
+        case .voices(let voices):
+            try c.encode("result", forKey: .type)
+            var value = c.nestedContainer(keyedBy: Key.self, forKey: .value)
+            try value.encode(voices, forKey: .voices)  // nil encodes as null
         }
     }
 }

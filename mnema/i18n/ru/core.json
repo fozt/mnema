@@ -49,6 +49,7 @@
   "Unknown recognition process operation: {operation}": "Неизвестная операция процесса распознавания: {operation}",
   "Downloading the recognition model, only the first time…": "Скачиваю модель распознавания, только в первый раз…",
   "Recognizing…": "Распознаю…",
+  "Separating speakers…": "Разделяю собеседников…",
   "Loading the recognition model…": "Загружаю модель распознавания…",
   "Looking for speech…": "Ищу речь…",
   "Unknown backend: {name} ({allowed})": "Неизвестный backend: {name} ({allowed})",

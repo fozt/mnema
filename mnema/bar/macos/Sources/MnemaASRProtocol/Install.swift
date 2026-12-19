@@ -1,5 +1,6 @@
 // Download of a model FluidAudio has no repository for: pinned files from huggingface.co, each
-// checked by size and sha256, compiled by Core ML and published as a whole folder.
+// checked by size and sha256, compiled by Core ML (or published compiled) and placed as a whole
+// folder.
 import CryptoKit
 import Foundation
 
@@ -58,12 +59,14 @@ public struct Installer: Sendable {
         try fm.createDirectory(at: ready, withIntermediateDirectories: true)
         for name in spec.files {
             let target = ready.appendingPathComponent(name)
-            if name.hasSuffix(".mlmodelc") {
+            let downloaded = staging.appendingPathComponent(name)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if name.hasSuffix(".mlmodelc") && !fm.fileExists(atPath: downloaded.path) {
                 let package = name.replacingOccurrences(of: ".mlmodelc", with: ".mlpackage")
                 let compiled = try await compile(staging.appendingPathComponent(package))
                 try fm.moveItem(at: compiled, to: target)
             } else {
-                try fm.copyItem(at: staging.appendingPathComponent(name), to: target)
+                try fm.copyItem(at: downloaded, to: target)
             }
         }
         try Data((spec.revision + "\n").utf8).write(to: ready.appendingPathComponent(ModelStore.marker))

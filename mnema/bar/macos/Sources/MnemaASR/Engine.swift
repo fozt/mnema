@@ -35,6 +35,10 @@ struct Engine: Sendable {
             return .transcribed(try await transcribe(try spec(id), wavs, lang: lang))
         case .speech(let wav):
             return .speech(try await speech(URL(fileURLWithPath: wav)))
+        case .diarize(let wav):
+            return .turns(try await diarize(URL(fileURLWithPath: wav)))
+        case .voices(let wav, let groups):
+            return .voices(try await voices(URL(fileURLWithPath: wav), groups))
         }
         #endif
     }
@@ -101,6 +105,10 @@ struct Engine: Sendable {
         switch spec.id {
         case Catalog.gigaam.id: _ = try await GigaAM(folder: folder).tokens(silence)
         case Catalog.cohere.id: _ = try await Cohere(folder: folder, lang: nil).words(silence)
+        case Catalog.speakers.id:
+            _ = try await Diarizer(folder: store.folder(Catalog.nemotron3)).turns(silence)
+            let voices = try await Voices(folder: store.folder(Catalog.wespeaker))
+            _ = try await voices.voiceprints(silence, [[VoiceSpan(start: 0, end: 5)]])
         default: _ = try await loadParakeet()
         }
     }
@@ -271,6 +279,40 @@ struct Engine: Sendable {
             return ASRFailure(.noModel, "\(error)")
         default:
             return ASRFailure(.failed, "the model does not load: \(error)")
+        }
+    }
+
+    // MARK: speakers
+
+    /// Turns of a track; the model is never downloaded here, a missing one is no_model.
+    private func diarize(_ url: URL) async throws -> [SpeakerTurn] {
+        try requireInstalled(Catalog.nemotron3)
+        let audio = try samples(url)
+        send(.progress(.load, nil))
+        let model = try await loaded { try await Diarizer(folder: store.folder(Catalog.nemotron3)) }
+        send(.progress(.diarize, nil))
+        let started = Date()
+        let turns = try model.turns(audio)
+        Log.info(
+            "\(url.lastPathComponent): \(Set(turns.map(\.speaker)).count) speakers, \(turns.count) turns "
+                + "in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+        return turns
+    }
+
+    private func voices(_ url: URL, _ groups: [[VoiceSpan]]) async throws -> [String?] {
+        try requireInstalled(Catalog.wespeaker)
+        let audio = try samples(url)
+        send(.progress(.load, nil))
+        let model = try await loaded { try await Voices(folder: store.folder(Catalog.wespeaker)) }
+        return try await model.voiceprints(audio, groups)
+    }
+
+    /// The whole track as 16 kHz mono, whatever its format.
+    private func samples(_ url: URL) throws -> [Float] {
+        do {
+            return try AudioConverter().resampleAudioFile(url)
+        } catch {
+            throw ASRFailure(.badAudio, "\(url.lastPathComponent): \(error.localizedDescription)")
         }
     }
 

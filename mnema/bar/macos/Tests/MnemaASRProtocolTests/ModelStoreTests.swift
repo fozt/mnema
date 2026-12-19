@@ -38,7 +38,7 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
 /// GigaAM's files open from macOS 15 on: an older Mac does not offer them and does not know the id.
 @Test func olderMacOSHasNoGigaAM() throws {
     let store = try temporaryStore()
-    #expect(store.list(macOS: 14).map(\.id) == ["parakeet", "cohere"])
+    #expect(store.list(macOS: 14).map(\.id) == ["parakeet", "cohere", "speakers"])
     #expect(Catalog.spec("gigaam", macOS: 14) == nil)
     #expect(Catalog.spec("gigaam", macOS: 15) == Catalog.gigaam)
     #expect(Catalog.spec("whisper") == nil)
@@ -49,7 +49,7 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
     try place(Catalog.parakeet, in: store)
     try place(Catalog.vad, in: store)
     #expect(store.isInstalled(Catalog.parakeet))
-    #expect(store.list(macOS: 15).map(\.installed) == [true, false, false])
+    #expect(store.list(macOS: 15).map(\.installed) == [true, false, false, false])
 }
 
 /// The recognizer brings the speech finder along: without it the download is not finished.
@@ -73,7 +73,26 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
     try FileManager.default.removeItem(at: encoder.appendingPathComponent("weights/weight.bin.partial"))
     try FileManager.default.removeItem(at: encoder.appendingPathComponent("coremldata.bin"))
     #expect(store.incomplete(Catalog.parakeet) == ["Encoder.mlmodelc"])
-    #expect(store.list(macOS: 15).map(\.installed) == [false, false, false])
+    #expect(store.list(macOS: 15).map(\.installed) == [false, false, false, false])
+}
+
+/// Telling speakers apart takes both models: one alone, or one of another commit, is not installed.
+@Test func speakersNeedBothModels() throws {
+    let store = try temporaryStore()
+    #expect(Catalog.spec("speakers") == Catalog.speakers)
+    #expect(store.pending(Catalog.speakers) == [Catalog.nemotron3, Catalog.wespeaker])
+    try place(Catalog.nemotron3, in: store)
+    #expect(!store.isInstalled(Catalog.speakers))
+    #expect(store.pending(Catalog.speakers) == [Catalog.wespeaker])
+    try place(Catalog.wespeaker, in: store, revision: "main")
+    #expect(!store.isInstalled(Catalog.speakers))
+    try place(Catalog.wespeaker, in: store)
+    #expect(store.isInstalled(Catalog.speakers))
+    #expect(store.list(macOS: 15).last == ModelInfo(
+        id: "speakers", title: Catalog.speakers.title, langs: [], size: Catalog.speakers.size, installed: true))
+    let bundle = store.folder(Catalog.nemotron3).appendingPathComponent("monolithic/v2/Nemotron3Diarizer_low.mlmodelc")
+    try FileManager.default.removeItem(at: bundle.appendingPathComponent("coremldata.bin"))
+    #expect(store.pending(Catalog.speakers) == [Catalog.nemotron3])
 }
 
 /// Files from another commit are what FluidAudio would replace: not installed.

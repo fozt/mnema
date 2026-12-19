@@ -46,6 +46,16 @@ func expected(_ name: String) -> NSDictionary {
     let unknown = #"{"operation": "transcribe", "payload": {"id": "cohere", "wavs": ["a.wav"], "lang": null}}"#
     #expect(try ASRWire.decode(line: Data(unknown.utf8)) == .transcribe(id: "cohere", wavs: ["a.wav"]))
     #expect(try ASRWire.decode(line: line(requests["speech"]!)) == .speech(wav: "/tmp/rec/system.wav"))
+    #expect(try ASRWire.decode(line: line(requests["download_speakers"]!)) == .download(id: "speakers"))
+    #expect(try ASRWire.decode(line: line(requests["diarize"]!)) == .diarize(wav: "/tmp/rec/system.wav"))
+    let groups = [
+        [VoiceSpan(start: 0, end: 1.5), VoiceSpan(start: 3, end: 4)], [VoiceSpan(start: 1.6, end: 3.2)],
+    ]
+    #expect(try ASRWire.decode(line: line(requests["voices"]!)) == .voices(wav: "/tmp/rec/mic.wav", groups: groups))
+    let whole = #"{"operation": "voices", "payload": {"wav": "a.wav", "groups": [[[1, 7]], []]}}"#
+    #expect(
+        try ASRWire.decode(line: Data(whole.utf8))
+            == .voices(wav: "a.wav", groups: [[VoiceSpan(start: 1, end: 7)], []]))
 }
 
 /// A request Python could not have meant gets the protocol code, never a guess.
@@ -72,6 +82,11 @@ func expected(_ name: String) -> NSDictionary {
     #expect(try parsed(.transcribed([words, []])) == expected("transcribe"))
     let segments = [SpeechSegment(start: 4096, end: 20480), SpeechSegment(start: 32768, end: 61440)]
     #expect(try parsed(.speech(segments)) == expected("speech"))
+    #expect(try parsed(.progress(.diarize, nil)) == expected("progress_diarize"))
+    let turns = [SpeakerTurn(start: 0, end: 1.5, speaker: 0), SpeakerTurn(start: 1.6, end: 3.2, speaker: 1)]
+    #expect(try parsed(.turns(turns)) == expected("diarize"))
+    let voice = try #require(Voiceprint.encode([[3, 4] + [Float](repeating: 0, count: 254)]))
+    #expect(try parsed(.voices([voice, nil])) == expected("voices"))
     #expect(try parsed(.error(ASRFailure(.noModel, "parakeet is not downloaded"))) == expected("error"))
     #expect(ErrorCode.allCases.map(\.rawValue) == contract["error_codes"] as! [String])
 }
@@ -85,4 +100,25 @@ func expected(_ name: String) -> NSDictionary {
 
 @Test func progressFractionStaysWithinBounds() throws {
     #expect(try parsed(.progress(.recognize, 1.2))["fraction"] as! Double == 1)
+}
+
+/// Turn times computed from 10 ms frames in Float reach Python in milliseconds.
+@Test func turnTimesAreMilliseconds() throws {
+    let turn = SpeakerTurn(start: Double(Float(137) * 0.01), end: Double(Float(242) * 0.01), speaker: 2)
+    let reply = try parsed(.turns([turn]))
+    let pair = ((reply["value"] as! NSDictionary)["turns"] as! [[NSNumber]])[0]
+    #expect(pair.map(\.doubleValue) == [1.37, 2.42, 2])
+}
+
+/// Turns go by their start; speakers are numbered by who speaks first, with no gaps.
+@Test func turnsAreOrderedAndSpeakersNumberedByFirstWords() {
+    let found = [
+        SpeakerTurn(start: 4, end: 5, speaker: 0), SpeakerTurn(start: 0.5, end: 2, speaker: 5),
+        SpeakerTurn(start: 2, end: 3, speaker: 0), SpeakerTurn(start: 6, end: 7, speaker: 5),
+    ]
+    #expect(
+        SpeakerTurn.arranged(found) == [
+            SpeakerTurn(start: 0.5, end: 2, speaker: 0), SpeakerTurn(start: 2, end: 3, speaker: 1),
+            SpeakerTurn(start: 4, end: 5, speaker: 1), SpeakerTurn(start: 6, end: 7, speaker: 0),
+        ])
 }
