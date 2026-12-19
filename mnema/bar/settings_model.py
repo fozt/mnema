@@ -84,6 +84,12 @@ def recognition_at(prefs: BarPrefs, env: MenuEnv) -> Recognition:
     return prefs.recognition
 
 
+def processes_here(prefs: BarPrefs, env: MenuEnv) -> bool:
+    """This Mac processes recordings itself: On this Mac, or any place without a connected server
+    (the rule of node.selected_processing)."""
+    return env.mac and (env.server is None or recognition_at(prefs, env) == Recognition.MAC)
+
+
 def _recognition_choice(prefs: BarPrefs, env: MenuEnv) -> SettingsField:
     """On this Mac (Mac only), on the server (unavailable without one) or in the cloud."""
     place = recognition_at(prefs, env)
@@ -366,12 +372,7 @@ def settings_model(
             checked=prefs.speakers,
         )
     )
-    if (
-        env.mac
-        and prefs.speakers
-        and recognition_at(prefs, env) == Recognition.MAC
-        and env.speakers_model is not None
-    ):
+    if prefs.speakers and processes_here(prefs, env) and env.speakers_model is not None:
         processing += _local_model_rows(
             env.speakers_model, title=_("Speaker model"), key="speakers_model_download"
         )

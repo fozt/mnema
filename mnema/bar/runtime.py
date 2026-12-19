@@ -43,7 +43,13 @@ from .forms import FormEvent, KeyFlow, ModelFlow, ServerFlow, TemplateFlow
 from .protocol import TEMPLATE_KEY, CleanupAsk, FormAsk, FormOp
 from .range_pick import LANGS, RangeAnswer, RangeRequest, SourceChoice
 from .recordings import Media, find_recording, record_sections
-from .settings_model import HOTKEY_BUSY, HOTKEY_INVALID, recognition_at, server_label
+from .settings_model import (
+    HOTKEY_BUSY,
+    HOTKEY_INVALID,
+    processes_here,
+    recognition_at,
+    server_label,
+)
 from .state import (
     STEP_AT,
     SUMMARIZING,
@@ -600,6 +606,10 @@ class BarRuntime:
         """The place that recognizes now (settings_model.recognition_at)."""
         return recognition_at(self.prefs, MenuEnv(mac=_base.STANDALONE, server=self.server))
 
+    def _processes_here(self) -> bool:
+        """This Mac processes recordings itself (settings_model.processes_here)."""
+        return processes_here(self.prefs, MenuEnv(mac=_base.STANDALONE, server=self.server))
+
     def _load_asr_choices(self) -> threading.Thread | None:
         """The engines of the recognition place in the background: this Mac lists its own,
         offline; the server and the cloud with a server come from the server's list (cloud models
@@ -614,10 +624,10 @@ class BarRuntime:
             if connection is None:
                 from .. import node_settings
 
+                self._read_speakers_model()
                 if place == Recognition.CLOUD:
                     return cloud_models()
                 self._read_local_model()
-                self._read_speakers_model()
                 return [(c["id"], c["title"]) for c in node_settings.local_asr_choices()]
             from ..client import MnemaClient
 
@@ -1207,7 +1217,7 @@ class BarRuntime:
             self.prefs.summary = not self.prefs.summary
         elif key == "speakers" and idle:
             self.prefs.speakers = not self.prefs.speakers
-            if self.prefs.speakers and self._place() == Recognition.MAC:
+            if self.prefs.speakers and self._processes_here():
                 self._download_speakers_model()
         elif key == "speakers_model_download" and idle:
             self._download_speakers_model()
@@ -1936,8 +1946,8 @@ class BarRuntime:
         self._load_asr_choices()
         if value == Recognition.MAC:  # the model comes when this Mac is to recognize
             self._download_local_model()
-            if self.prefs.speakers:
-                self._download_speakers_model()
+        if self.prefs.speakers and self._processes_here():
+            self._download_speakers_model()
         self._check_server_async()  # name, model and reachability of the server for "Model"
         self._env_changed()
         self._start_jobs()  # waiting recordings may have a free place in the new place
