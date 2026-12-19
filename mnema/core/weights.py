@@ -91,7 +91,7 @@ def _fetch(folder: Path, files: Files) -> None:
             if _sha256(path) != file.sha256:
                 path.unlink(missing_ok=True)
                 raise MediaError(_("The recognition model did not download correctly. Try again"))
-            folder.mkdir(parents=True, exist_ok=True)
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)  # a name may hold a folder
             path.replace(folder / name)
         shutil.rmtree(staging, ignore_errors=True)
 

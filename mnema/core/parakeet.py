@@ -109,10 +109,11 @@ def mel_filters(sr: int = SR, n_fft: int = _N_FFT, n_mels: int = _MELS) -> Any:
 _MEL: Any = None
 
 
-def features(audio: Any) -> tuple[Any, int]:
+def features(audio: Any, *, normalize: bool = True) -> tuple[Any, int]:
     """Audio [n] float32 16 kHz → (features [1, 128, T] float32, speech frames): the torch
     STFT of ParakeetFeatureExtractor in numpy (centered, symmetric hann(400) inside 512),
-    every band normalized over the speech frames, the frames after them zero."""
+    every band normalized over the speech frames (unless normalize=False, as Nemotron's
+    front end), the frames after them zero."""
     import numpy as np
 
     global _MEL
@@ -131,10 +132,11 @@ def features(audio: Any) -> tuple[Any, int]:
     power = (spec.real**2 + spec.imag**2).astype(np.float32)
     mel = np.log(power @ _MEL.T + _LOG_GUARD).T  # [128, T]
     length = max(1, n // _HOP)
-    valid = mel[:, :length]
-    mean = valid.mean(1, keepdims=True)
-    std = np.sqrt(((valid - mean) ** 2).sum(1, keepdims=True) / max(length - 1, 1))
-    mel = (mel - mean) / (std + _EPS)
+    if normalize:
+        valid = mel[:, :length]
+        mean = valid.mean(1, keepdims=True)
+        std = np.sqrt(((valid - mean) ** 2).sum(1, keepdims=True) / max(length - 1, 1))
+        mel = (mel - mean) / (std + _EPS)
     mel[:, length:] = 0
     return mel[None].astype(np.float32), length
 
