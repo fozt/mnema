@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 
@@ -406,17 +407,80 @@ _PART_OTHER = (
 )
 
 
-def _speakers(text: str) -> tuple[str, str]:
-    """Track labels mic/system → "Я"/"Собеседники" (English labels for an English call) plus
-    the speakers rule; without labels the text stays as is, without the rule."""
-    labels = re.compile(rf"^({STAMP} )?(mic|system):", flags=re.M)
-    me, other = _SPEAKERS[_detect_lang(labels.sub("", text))]
-    tracks = {m[2] for m in labels.finditer(text)}
-    if not tracks:
-        return text, ""
-    named = labels.sub(lambda m: (m[1] or "") + (me if m[2] == "mic" else other) + ":", text)
+_NUMBERED_RULE = (
+    " Метки с номером («{examples}») — разные люди этого звонка: не своди их в одного "
+    "и не путай. Называй человека по имени только если к человеку с этой меткой обращаются по "
+    "имени и он отвечает, или он сам представился; иначе — «{other} N». Тех, кто в тексте уже "
+    "назван именем, считай этими людьми."
+)
+_NUMBERED_MIC = (
+    " В записи только моя дорожка, но на ней несколько голосов, один из них — мой: «{speaker} N» — "
+    "люди, слышные через мой микрофон. Мной считай говорящего только однозначно (мой род, ответы "
+    "на обращения ко мне по моему имени из указаний)."
+)
+# With numbered speakers the final pass names them in a JSON field first.
+_SPEAKERS_FIELD = (
+    ' Первым полем JSON верни "speakers": {{"{other} 2": "Валерий"}} — имена только тех, кого '
+    "назвать можно по правилу о метках с номером; остальных не включай. В title, about и "
+    "пунктах называй человека так же."
+)
+# A part does not name people: the final pass does.
+_PART_NUMBERED = (
+    " Имён людям с метками с номером не давай: оставляй метку как есть, имена выберет итог."
+)
+_LABEL = re.compile(rf"^({STAMP} )?(mic|system)(?: ([1-8]))?:", flags=re.M)
+
+
+def _numbered_prefix(back: dict[str, str]) -> str:
+    """Label prefix of numbered speakers for prompt examples: the system one if any, else mic."""
+    shown = next((k for k, v in back.items() if v.startswith("system")), next(iter(back)))
+    return shown.rsplit(" ", 1)[0]
+
+
+def _numbered_examples(back: dict[str, str]) -> str:
+    """Two example labels as shown in the text, e.g. 'Собеседник 1», «Собеседник 2'."""
+    prefixes = {k.rsplit(" ", 1)[0] for k in back}
+    first = _numbered_prefix(back)
+    if len(prefixes) > 1:
+        second = next(p for p in sorted(prefixes) if p != first)
+        return f"{first} 1», «{second} 1"
+    return f"{first} 1», «{first} 2"
+
+
+def _speakers(text: str) -> tuple[str, str, dict[str, str]]:
+    """Track labels mic/system → "Я"/"Собеседники" (English labels for an English call), numbered
+    ones "system 2"/"mic 1" → "Собеседник 2"/"Говорящий 1"; any other label (a name) stays.
+    Returns the text, the speakers rule and the shown label → file label map of numbered
+    speakers; without labels the text stays as is, without the rule."""
+    me, other = _SPEAKERS[_detect_lang(_LABEL.sub("", text))]
+    ru = me == "Я"
+    one_other, one_mic = ("Собеседник", "Говорящий") if ru else ("Other", "Speaker")
+    found = list(_LABEL.finditer(text))
+    if not found:
+        return text, "", {}
+    back: dict[str, str] = {}
+
+    def show(m: re.Match) -> str:
+        if m[3]:
+            shown = f"{one_other if m[2] == 'system' else one_mic} {m[3]}"
+            back[shown] = f"{m[2]} {m[3]}"
+        else:
+            shown = me if m[2] == "mic" else other
+        return (m[1] or "") + shown + ":"
+
+    named = _LABEL.sub(show, text)
     rule = _SPEAKERS_RULE.format(me=me, other=other)
-    return named, rule + (_ONE_TRACK if tracks == {"mic"} else _ROOM).format(me=me)
+    if back:
+        rule += _NUMBERED_RULE.format(
+            examples=_numbered_examples(back), other=_numbered_prefix(back)
+        )
+    if any(m[2] == "system" for m in found):
+        rule += _ROOM.format(me=me)
+    elif all(m[3] for m in found):
+        rule += _NUMBERED_MIC.format(speaker=one_mic)
+    else:
+        rule += _ONE_TRACK.format(me=me)
+    return named, rule, back
 
 
 _SUMMARY_FACTS_RULE = (
@@ -633,15 +697,16 @@ class Summary(BaseModel):
     about: str = ""
     points: list[str] = Field(default_factory=list)
     blocks: list[SummaryBlock] = Field(default_factory=list)
+    speakers: dict[str, str] = Field(default_factory=dict)  # file label ("system 2") → name
     engine: str = "none"
     note: LightNote | None = None
 
 
-def _parse_summary(raw: str) -> Summary:
+def _parse_summary(raw: str, labels: dict[str, str] | None = None) -> Summary:
     """Model answer → title, gist, points. Tolerates a ```json wrapper, string points and object
     points ({"topic","point"} from Qwen3.5); truncated JSON (hit the answer cap) gives the
     title, gist and whole points before the cut; non-JSON: the first line is the title, the rest
-    are points."""
+    are points. labels (shown → file label) turn the "speakers" field into Summary.speakers."""
     import json
 
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.S)
@@ -675,7 +740,31 @@ def _parse_summary(raw: str) -> Summary:
         for key, head in zip(_BLOCKS, titles, strict=True)
         if (found := _points(data.get(key)))
     ]
-    return Summary(title=title.strip(" .«»\"'"), about=about, points=points, blocks=blocks)
+    return Summary(
+        title=title.strip(" .«»\"'"),
+        about=about,
+        points=points,
+        blocks=blocks,
+        speakers=_names(data.get("speakers"), labels or {}),
+    )
+
+
+_NAME_LIMIT = 40
+
+
+def _names(raw: object, labels: dict[str, str]) -> dict[str, str]:
+    """The model's {"Собеседник 2": "Валерий"} → {"system 2": "Валерий"}: unknown labels, empty or
+    over-long names are dropped, and a name given to several speakers is dropped for all."""
+    if not isinstance(raw, dict):
+        return {}
+    named = {
+        labels[str(key).strip()]: str(name).strip()
+        for key, name in raw.items()
+        if str(key).strip() in labels and isinstance(name, str)
+    }
+    named = {k: v for k, v in named.items() if v and len(v) <= _NAME_LIMIT}
+    counts = Counter(v.casefold() for v in named.values())
+    return {k: v for k, v in named.items() if counts[v.casefold()] == 1}
 
 
 def _stamp(raw: object) -> str:
@@ -788,7 +877,7 @@ def title_summary_ex(
     if not settings.cloud:
         _text, engine, note = _run_active("", "", max_tokens=_SUMMARY_OUT, settings=settings)
         return Summary(engine=engine, note=note)
-    text, speakers = _speakers(text)
+    text, speakers, labels = _speakers(text)
     rule = speakers + (
         f" Язык ответа — строго {lang}." if lang else " Язык ответа — язык разговора."
     )
@@ -823,7 +912,11 @@ def title_summary_ex(
             else:
                 on(None, _("Shortening the summary: part {i} of {n}…", i=i, n=len(parts)))
             out, engine, note = _run_active(
-                _SUMMARY_PART_SYSTEM + rule + (_PART_OTHER if speakers else "") + part_time_rule,
+                _SUMMARY_PART_SYSTEM
+                + rule
+                + (_PART_OTHER if speakers else "")
+                + (_PART_NUMBERED if labels else "")
+                + part_time_rule,
                 part,
                 max_tokens=part_cap,
                 on=on,
@@ -843,7 +936,17 @@ def title_summary_ex(
     minutes = _minutes(text)
     system = _SUMMARY_SYSTEM.replace("{scale}", _scale(minutes, len(text.split())))
     out, engine, note = _run_active(
-        system + rule + (_OTHER_FIELD if speakers else "") + time_rule + context,
+        system
+        + rule
+        + (
+            _SPEAKERS_FIELD.format(other=_numbered_prefix(labels))
+            if labels
+            else _OTHER_FIELD
+            if speakers
+            else ""
+        )
+        + time_rule
+        + context,
         # instructions after the data too: models use a long text's end better than its middle
         source + "\n\n---\nКонец данных. Верни JSON конспекта по правилам." + _CHECK,
         max_tokens=min(final_cap, 4000 + minutes * 60),
@@ -852,7 +955,7 @@ def title_summary_ex(
     )
     if engine == "none" or not out.strip():
         return Summary(engine=engine, note=note)
-    summary = _parse_summary(out)
+    summary = _parse_summary(out, labels)
     blocks = [b.model_copy(update={"points": check_stamps(b.points, text)}) for b in summary.blocks]
     if blocks and summary.blocks[0].title == _BLOCK_TITLES["ru"][0]:  # "mine" leads when present
         blocks[0] = blocks[0].model_copy(update={"points": _no_reports(blocks[0].points)})
