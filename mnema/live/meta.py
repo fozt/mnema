@@ -37,6 +37,17 @@ class TrackRun(BaseModel):
     lang: str | None = None
     seconds: float | None = None
     error: str | None = None  # why the track was not recognized
+    speakers: int | None = None  # how many people the speaker separation found
+
+
+class SpeakerEntry(BaseModel):
+    """A speaker of a recording: the name bound to the label and the voiceprint."""
+
+    label: str  # "system 2", "mic"
+    name: str | None = None  # "Валерий", "я"
+    source: Literal["voice", "llm", "track"] | None = None
+    voice: str | None = None  # base64 float16 little-endian, 256 values
+    model: str | None = None  # id of the model that made the voiceprint
 
 
 class LightRun(BaseModel):
@@ -79,6 +90,7 @@ class Run(BaseModel):
     info: list[str] = Field(default_factory=list)
     error: str | None = None
     video: VideoRun | None = None  # the screen video written with the recording
+    voices: list[SpeakerEntry] = Field(default_factory=list)
 
 
 def now() -> str:
