@@ -1,5 +1,5 @@
 {
-  "about": "transcript.txt — его пишет только persist.write_transcript: Transcript.with_speakers(timed=True) — и его разбор в карточке телефона (parseDialog). language и segments — распознанное, text — файл, который пишут ПК и сервер, dialog — абзацы, которые показывает телефон: speaker — mic, system или пусто (дорожка не подписана: «Спикер ?», «Speaker ?» или абзац без подписи), at — секунды метки, text — текст абзаца. Абзац — по паузе от 1 с и смене дорожки; абзац без подписи не приклеивается к предыдущему.",
+  "about": "transcript.txt — его пишет только persist.write_transcript: Transcript.with_speakers(timed=True) — и его разбор в карточке телефона (parseDialog). language и segments — распознанное, text — файл, который пишут ПК и сервер, dialog — абзацы, которые показывает телефон: speaker — mic, system, mic N, system N, имя или пусто (дорожка не подписана: «Спикер ?», «Speaker ?» или абзац без подписи), at — секунды метки, text — текст абзаца. Абзац — по паузе от 1 с и смене дорожки; абзац без подписи не приклеивается к предыдущему.",
   "cases": [
     {
       "name": "two tracks",
@@ -72,6 +72,59 @@
           "speaker": "mic",
           "at": 2,
           "text": "Два. Три."
+        }
+      ]
+    },
+    {
+      "name": "numbered and named",
+      "language": "ru",
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 1.0,
+          "text": "Начнём.",
+          "speaker": "system 1"
+        },
+        {
+          "start": 2.0,
+          "end": 3.0,
+          "text": "Давайте.",
+          "speaker": "system 2"
+        },
+        {
+          "start": 4.0,
+          "end": 5.0,
+          "text": "Я готов.",
+          "speaker": "Валерий"
+        },
+        {
+          "start": 6.0,
+          "end": 7.0,
+          "text": "Хорошо.",
+          "speaker": "mic"
+        }
+      ],
+      "text": "[0:00] system 1: Начнём.\n\n[0:02] system 2: Давайте.\n\n[0:04] Валерий: Я готов.\n\n[0:06] mic: Хорошо.",
+      "dialog": [
+        {
+          "speaker": "system 1",
+          "at": 0,
+          "text": "Начнём."
+        },
+        {
+          "speaker": "system 2",
+          "at": 2,
+          "text": "Давайте."
+        },
+        {
+          "speaker": "Валерий",
+          "at": 4,
+          "text": "Я готов."
+        },
+        {
+          "speaker": "mic",
+          "at": 6,
+          "text": "Хорошо."
         }
       ]
     },
