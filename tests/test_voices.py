@@ -1,0 +1,137 @@
+"""A section's voice library from its recordings' metadata (tmp_path, no models)."""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+
+import numpy as np
+
+from mnema.live import meta, voices
+from mnema.live.meta import Run, SpeakerEntry
+
+MODEL = "wespeaker-v2-coreml"
+
+
+def _vec(*head: float) -> np.ndarray:
+    v = np.zeros(256, dtype=np.float32)
+    v[: len(head)] = head
+    return v / np.linalg.norm(v)
+
+
+def _enc(v: np.ndarray) -> str:
+    return base64.b64encode(v.astype("<f2").tobytes()).decode("ascii")
+
+
+def _entry(name: str | None, v: np.ndarray, model: str = MODEL, label: str = "system 1"):
+    return SpeakerEntry(label=label, name=name, source="llm", voice=_enc(v), model=model)
+
+
+def _record(folder: Path, *entries: SpeakerEntry) -> Path:
+    folder.mkdir(parents=True)
+    meta.append(folder, Run(voices=list(entries)))
+    return folder
+
+
+VALERY = _vec(1, 0.1)
+IVAN = _vec(0, 1)
+
+
+def test_section_voices_read_the_section_without_the_recording_itself(tmp_path) -> None:
+    _record(tmp_path / "Grass" / "a", _entry("Валерий", VALERY))
+    _record(tmp_path / "Grass" / "b", _entry("Иван", IVAN), _entry(None, IVAN))
+    _record(tmp_path / "Grass" / "me", _entry("Я", IVAN))
+    _record(tmp_path / "Other" / "c", _entry("Пётр", IVAN))
+    _record(tmp_path / "rootrec", _entry("Корень", IVAN))
+    base = _record(tmp_path / "Grass" / "new")
+
+    names = sorted(e.name for e in voices.section_voices(base, tmp_path))
+
+    assert names == ["Валерий", "Иван", "Я"]
+
+
+def test_root_recording_sees_only_root_recordings(tmp_path) -> None:
+    _record(tmp_path / "Grass" / "a", _entry("Валерий", VALERY))
+    _record(tmp_path / "r1", _entry("Корень", IVAN))
+    base = _record(tmp_path / "r2")
+
+    assert [e.name for e in voices.section_voices(base, tmp_path)] == ["Корень"]
+
+
+def test_last_run_with_voices_wins_and_broken_meta_is_skipped(tmp_path) -> None:
+    old = _record(tmp_path / "S" / "a", _entry("Старый", VALERY))
+    meta.append(old, Run(voices=[_entry("Новый", VALERY)]))
+    meta.append(old, Run(kind="summary"))
+    bad = tmp_path / "S" / "bad"
+    bad.mkdir()
+    (bad / meta.META_FILE).write_text("{not json", encoding="utf-8")
+    odd = tmp_path / "S" / "odd"
+    odd.mkdir()
+    (odd / meta.META_FILE).write_text(json.dumps({"runs": [{"voices": "x"}]}), encoding="utf-8")
+    base = _record(tmp_path / "S" / "new")
+
+    assert [e.name for e in voices.section_voices(base, tmp_path)] == ["Новый"]
+
+
+def test_new_voice_close_to_valery_gets_his_name() -> None:
+    known = [
+        _entry("Валерий", _vec(1, 0.15)),
+        _entry("Валерий", _vec(1, 0.05)),
+        _entry("Иван", IVAN),
+    ]
+
+    got = voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system")
+
+    assert got == {"system 1": "Валерий"}
+
+
+def test_one_wrong_name_is_outvoted_by_two() -> None:
+    known = [
+        _entry("Иван", _vec(1, 0.2)),
+        _entry("Валерий", _vec(1, 0.1)),
+        _entry("Валерий", VALERY),
+    ]
+
+    got = voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system")
+
+    assert got == {"system 1": "Валерий"}
+
+
+def test_one_name_goes_to_the_closest_speaker_only() -> None:
+    known = [_entry("Валерий", VALERY)]
+    found = {"system 1": _enc(_vec(1, 0.5)), "system 2": _enc(_vec(1, 0.12))}
+
+    got = voices.match(found, MODEL, known, track="system")
+
+    assert got == {"system 2": "Валерий"}
+
+
+def test_other_model_is_not_compared() -> None:
+    known = [_entry("Валерий", VALERY, model="other")]
+
+    assert voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system") == {}
+
+
+def test_compatible_models_are_compared(monkeypatch) -> None:
+    monkeypatch.setattr(voices, "COMPATIBLE", frozenset({frozenset({"a", "b"})}))
+    known = [_entry("Валерий", VALERY, model="b")]
+
+    assert voices.match({"system 1": _enc(VALERY)}, "a", known, track="system") == {
+        "system 1": "Валерий"
+    }
+
+
+def test_far_voice_and_missing_voice_stay_unnamed() -> None:
+    known = [_entry("Валерий", VALERY)]
+    found = {"system 1": _enc(IVAN), "system 2": None}
+
+    assert voices.match(found, MODEL, known, track="system") == {}
+
+
+def test_me_is_given_only_on_the_mic_track() -> None:
+    known = [_entry(voices.ME, VALERY)]
+    found = {"mic 1": _enc(VALERY)}
+
+    assert voices.match(found, MODEL, known, track="mic") == {"mic 1": voices.ME}
+    assert voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system") == {}

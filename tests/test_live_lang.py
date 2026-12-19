@@ -140,7 +140,9 @@ def test_history_appends_every_processing_without_secrets(monkeypatch, tmp_path)
         "summary_lang": None, "server": "203.0.113.10:8000",
         "model": None, "source": "unconfigured",
     }  # fmt: skip
-    assert run["tracks"]["mic"] == {"engine": None, "lang": None, "seconds": 60.0, "error": None}
+    assert run["tracks"]["mic"] == {
+        "engine": None, "lang": None, "seconds": 60.0, "error": None, "speakers": None,
+    }  # fmt: skip
     assert {"asr", "save"} <= set(run["steps"]) and run["part"] is None
     assert not list(prepared.base.glob(f"{META_FILE}.*.tmp"))
 
