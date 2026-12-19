@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -86,19 +86,27 @@ def write_transcript(
 _STARTS = re.compile(r"(\[[0-9:]+\] )([^:\n]+)(?=: )")  # "[5:55] system 2: …" of a paragraph
 
 
-def name_transcript(path: Path, names: Mapping[str, str]) -> None:
-    """transcript.txt with names in place of the labels at its paragraph starts; the words stay
-    as recognized. names: speaker label → name."""
+def _starts(text: str, rename: Callable[[str], str]) -> str:
+    """The text with each paragraph's speaker (after its time) renamed."""
 
     def start(paragraph: str) -> str:
         m = _STARTS.match(paragraph)
-        return (
-            paragraph if m is None else m[1] + (named(m[2], names) or m[2]) + paragraph[m.end() :]
-        )
+        return paragraph if m is None else m[1] + rename(m[2]) + paragraph[m.end() :]
 
+    return "\n\n".join(map(start, text.split("\n\n")))
+
+
+def name_transcript(path: Path, names: Mapping[str, str]) -> None:
+    """transcript.txt with names in place of the labels at its paragraph starts; the words stay
+    as recognized. names: speaker label → name."""
     text = path.read_text(encoding="utf-8")
-    if (named_text := "\n\n".join(map(start, text.split("\n\n")))) != text:
+    if (named_text := _starts(text, lambda who: named(who, names) or who)) != text:
         _atomic_bytes(path, named_text.encode("utf-8"))
+
+
+def relabel(text: str, labels: Mapping[str, str]) -> str:
+    """A transcript text with the speakers at its paragraph starts replaced: name → label."""
+    return _starts(text, lambda who: labels.get(who, who)) if labels else text
 
 
 SUMMARY_TEMPLATE = ".mnema-summary.md"  # the user's summary guidance: in the library, a section

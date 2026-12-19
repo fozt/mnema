@@ -12,6 +12,8 @@ from .models import Segment, Word
 
 ME = "я"  # a speaker named so is the owner: written to the transcript as "mic"
 NEAR_S = 0.5  # a word outside every turn joins the nearest one within this distance
+VOICE_SPAN_S = 1.0  # shorter turns say little about the voice
+VOICE_LIMIT_S = 120.0  # speech of one speaker a voiceprint is taken from, at most
 _LABEL = re.compile(r"^(mic|system)(?: ([1-8]))?$")
 
 
@@ -55,6 +57,20 @@ def named(label: str | None, names: Mapping[str, str]) -> str | None:
     return "mic" if name == ME else name
 
 
+def voice_spans(spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The spans of one speaker (seconds, by time) a voiceprint is taken from: those of at
+    least VOICE_SPAN_S, about VOICE_LIMIT_S of them evenly over the call."""
+    spans = [(s, e) for s, e in spans if e - s >= VOICE_SPAN_S]
+    total = sum(e - s for s, e in spans)
+    if total <= VOICE_LIMIT_S:
+        return spans
+    count = int(len(spans) * VOICE_LIMIT_S / total)
+    if not count:  # a few long monologues: the start of the first
+        start, end = spans[0]
+        return [(start, min(end, start + VOICE_LIMIT_S))]
+    return [spans[i * len(spans) // count] for i in range(count)]
+
+
 def _overlap(start: float, end: float, turn: Turn) -> float:
     return min(end, turn.end) - max(start, turn.start)
 
@@ -90,12 +106,18 @@ def assign(segments: list[Segment], turns: list[Turn], track: str) -> list[Segme
         return segments
     numbers = order(turns)
     out: list[Segment] = []
+    last: int | None = None  # the speaker the previous segment ended with
     for seg in segments:
         if not seg.words:
             who = _pick(seg.start, seg.end, turns, within=math.inf)
-            out.append(seg.model_copy(update={"speaker": label(track, numbers[who or 0])}))
+            last = turns[0].speaker if who is None else who
+            out.append(seg.model_copy(update={"speaker": label(track, numbers[last])}))
             continue
         found = [_pick(w.start, w.end, turns, within=NEAR_S) for w in seg.words]
+        if all(who is None for who in found):  # far from every turn: as the talk before it
+            if last is None:
+                last = _pick(seg.start, seg.end, turns, within=math.inf)
+            found = [last] + [None] * (len(found) - 1)
         # a word with no speaker follows the previous one; leading ones follow the next
         speakers: list[int] = []
         for who in found:
@@ -105,6 +127,7 @@ def assign(segments: list[Segment], turns: list[Turn], track: str) -> list[Segme
         for i in range(len(speakers) - 2, -1, -1):
             if speakers[i] == -1:
                 speakers[i] = speakers[i + 1]
+        last = speakers[-1]
         start = 0
         for i in range(1, len(speakers) + 1):
             if i == len(speakers) or speakers[i] != speakers[start]:

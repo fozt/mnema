@@ -271,13 +271,14 @@ def _submit(
 
 
 def _request(params: dict) -> dict:
-    # The client derives partial from the folder on submit: an applied result changes it.
-    return {key: value for key, value in params.items() if key != "partial"}
+    # The client derives partial from the folder on submit: an applied result changes it. The
+    # section's voices are read anew on a resume: a sibling renamed or synced changes them.
+    return {key: value for key, value in params.items() if key not in ("partial", "voices")}
 
 
 def _options(params: dict) -> dict:
     # An applied result updates these fields; any other change is a new user request.
-    skip = {"name", "past", "partial"}
+    skip = {"name", "past", "partial", "voices"}
     return {key: value for key, value in params.items() if key not in skip}
 
 
@@ -454,7 +455,7 @@ def _process(
         if pending and (
             pending.cancelled
             or pending.op != op
-            or _request(pending.params) != params
+            or _request(pending.params) != _request(params)
             or pending.inputs != signature
         ):
             if pending.job:

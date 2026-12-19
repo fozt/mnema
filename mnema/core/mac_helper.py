@@ -51,10 +51,16 @@ _REASONS = {
     "unsupported_mac": "recognition on this Mac needs Apple silicon",
 }
 _STAGES = {
+    "prepare": "Preparing recognition…",  # before the helper's first word
     "download": parakeet.DOWNLOADING,
     "load": "Loading the recognition model…",
     "recognize": "Recognizing…",
     "diarize": "Separating speakers…",
+}
+# the speaker step loads its own model: no "recognition" on the way
+_SPEAKER_STAGES = {
+    **_STAGES,
+    **dict.fromkeys(("prepare", "load", "recognize"), _STAGES["diarize"]),
 }
 
 
@@ -150,10 +156,16 @@ def problem() -> str | None:
 
 
 def _call(
-    operation: str, payload: dict[str, Any], on: Progress, *, timeout: float | None = None
+    operation: str,
+    payload: dict[str, Any],
+    on: Progress,
+    *,
+    timeout: float | None = None,
+    stages: dict[str, str] = _STAGES,
 ) -> Any:
     """One request to a fresh helper; progress goes to on, an exception from on stops it.
-    timeout: the longest wait for the result, None — no limit."""
+    timeout: the longest wait for the result, None — no limit; stages: the helper's stage →
+    the text shown."""
     import time
 
     from .worker import Worker
@@ -163,7 +175,7 @@ def _call(
         raise MediaError(_(NO_HELPER))
     if not base.APPLE_SILICON:
         raise HelperError("unsupported_mac")
-    status: tuple[float | None, str] = (None, _("Preparing recognition…"))
+    status: tuple[float | None, str] = (None, _(stages["prepare"]))
     on(*status)
     try:
         worker = Worker(argv=[str(helper)])
@@ -188,7 +200,7 @@ def _call(
                 raise MediaError(_(UPDATE_COMMAND) if newer else _(UPDATE_APP))
             match event.get("type"):
                 case "progress":
-                    stage = _STAGES.get(event.get("stage", ""), _STAGES["recognize"])
+                    stage = stages.get(event.get("stage", ""), stages["recognize"])
                     status = event.get("fraction"), _(stage)
                     on(*status)
                 case "result":
@@ -295,10 +307,12 @@ class MacHelper:
     def diarize(self, wav: Path, *, on: Progress = noop) -> list[tuple[float, float, int]]:
         """Speaker turns of a track: (start, end, speaker) in seconds, by start; speakers are
         numbered from 0 by who speaks first. A missing model is HelperError("no_model")."""
-        value = _call("diarize", {"wav": str(wav)}, on)
+        value = _call("diarize", {"wav": str(wav)}, on, stages=_SPEAKER_STAGES)
         return _parsed(TypeAdapter(_Turns), value, "diarize").turns
 
-    def voices(self, wav: Path, groups: list[list[tuple[float, float]]]) -> list[str | None]:
+    def voices(
+        self, wav: Path, groups: list[list[tuple[float, float]]], *, on: Progress = noop
+    ) -> list[str | None]:
         """A voiceprint (base64 float16) for each group of a speaker's spans in seconds, None
         for a group with too little speech. A missing model is HelperError("no_model")."""
         if not groups:
@@ -307,7 +321,8 @@ class MacHelper:
             "wav": str(wav),
             "groups": [[[float(s), float(e)] for s, e in g] for g in groups],
         }
-        voices = _parsed(TypeAdapter(_Voices), _call("voices", payload, noop), "voices").voices
+        value = _call("voices", payload, on, stages=_SPEAKER_STAGES)
+        voices = _parsed(TypeAdapter(_Voices), value, "voices").voices
         if len(voices) != len(groups):
             logger.warning("mnema-asr voices: %d voices for %d groups", len(voices), len(groups))
             raise MediaError(_(UNKNOWN_REPLY))

@@ -29,7 +29,9 @@ class Speakers(Protocol):
 
     def turns(self, wav: Path, *, on: Progress = noop) -> list[Turn]: ...
 
-    def voices(self, wav: Path, groups: list[list[tuple[float, float]]]) -> list[str | None]: ...
+    def voices(
+        self, wav: Path, groups: list[list[tuple[float, float]]], *, on: Progress = noop
+    ) -> list[str | None]: ...
 
 
 def _turns(raw: list) -> list[Turn]:
@@ -53,10 +55,12 @@ class _MacSpeakers:
         on(None, _(TELLING))
         return _turns(MacHelper().diarize(wav, on=on))
 
-    def voices(self, wav: Path, groups: list[list[tuple[float, float]]]) -> list[str | None]:
+    def voices(
+        self, wav: Path, groups: list[list[tuple[float, float]]], *, on: Progress = noop
+    ) -> list[str | None]:
         from .mac_helper import MacHelper
 
-        return MacHelper().voices(wav, groups)
+        return MacHelper().voices(wav, groups, on=on)
 
 
 class _OnnxSpeakers:
@@ -78,13 +82,15 @@ class _OnnxSpeakers:
         on(None, _(TELLING))
         return _turns(run("diarize", {"wav": str(wav)}, on=on)["turns"])
 
-    def voices(self, wav: Path, groups: list[list[tuple[float, float]]]) -> list[str | None]:
+    def voices(
+        self, wav: Path, groups: list[list[tuple[float, float]]], *, on: Progress = noop
+    ) -> list[str | None]:
         from .worker import run
 
         if not groups:
             return []
         payload = {"wav": str(wav), "groups": [[[s, e] for s, e in g] for g in groups]}
-        voices = run("voices", payload)["voices"]
+        voices = run("voices", payload, on=on)["voices"]
         if len(voices) != len(groups):
             raise ValueError(f"{len(voices)} voiceprints for {len(groups)} speakers")
         return voices

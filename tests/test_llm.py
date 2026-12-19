@@ -8,6 +8,7 @@ import re
 import httpx
 import pytest
 
+from mnema.core.speakers import ME
 from mnema.llm import claude, limits, providers
 from mnema.llm.config import Credentials
 
@@ -196,10 +197,10 @@ def test_prompt_names_only_labels_shown_in_the_text(monkeypatch) -> None:
     assert "«Собеседник 1», «Говорящий 1»" in rule
     calls = _answers(monkeypatch, lambda kw: '{"title": "Т", "summary": ["П."]}')
     claude.title_summary_ex("mic 1: Привет\n\nsystem 2: Да")
-    assert '"Собеседник 2": "Валерий"' in _sys(calls[0])
+    assert '"Собеседник 2": "<имя>"' in _sys(calls[0])
     calls = _answers(monkeypatch, lambda kw: '{"title": "Т", "summary": ["П."]}')
     claude.title_summary_ex("mic 1: Привет\n\nmic 2: Да")
-    assert '"Говорящий 2": "Валерий"' in _sys(calls[0])
+    assert '"Говорящий 2": "<имя>"' in _sys(calls[0])
 
 
 def test_summary_speaker_names_are_filtered() -> None:
@@ -212,6 +213,59 @@ def test_summary_speaker_names_are_filtered() -> None:
     assert claude._parse_summary('{"speakers": {"Собеседник 1": " Пётр "}}', labels).speakers == {
         "system 1": "Пётр"
     }
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Собеседник 1",
+        "собеседник 3",
+        "Собеседник 9",
+        "Говорящий",
+        "Собеседники",
+        "system 2",
+        "mic",
+        "Я",
+        "me",
+        "Неизвестно",
+        "Пётр:",
+        "[Пётр]",
+        "Пётр\nИван",
+        "<имя>",
+    ],
+)
+def test_summary_names_that_are_labels_or_break_the_transcript_are_dropped(name) -> None:
+    labels = {"Собеседник 1": "system 1", "Собеседник 2": "system 2"}
+    raw = json.dumps({"speakers": {"Собеседник 1": name, "Собеседник 2": "Иван"}})
+    assert claude._parse_summary(raw, labels).speakers == {"system 2": "Иван"}
+
+
+@pytest.mark.parametrize("me", ["я", "Я", "Me"])
+def test_me_is_a_name_only_on_a_mic_only_recording(me) -> None:
+    mic = {"Говорящий 1": "mic 1", "Говорящий 2": "mic 2"}
+    raw = json.dumps({"speakers": {"Говорящий 2": me}})
+    assert claude._parse_summary(raw, mic).speakers == {"mic 2": ME}
+    system = {"Собеседник 1": "system 1", "Собеседник 2": "system 2"}
+    raw = json.dumps({"speakers": {"Собеседник 2": me}})
+    assert claude._parse_summary(raw, system).speakers == {}
+
+
+def test_voice_names_are_a_hint_and_the_model_still_names_by_the_text(monkeypatch) -> None:
+    """A speaker the voice named is shown numbered with the voice's name as a hint: the model
+    names him by the text, so its answer is its own."""
+    calls = _answers(
+        monkeypatch,
+        lambda kw: '{"speakers": {"Собеседник 1": "Иван"}, "title": "Т", "summary": ["П."]}',
+    )
+    result = claude.title_summary_ex(
+        "mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет", heard={"system 1": "Валерий"}
+    )
+    assert result.speakers == {"system 1": "Иван"}
+    assert "Собеседник 1: Да" in _user(calls[0])
+    assert "«Собеседник 1» — Валерий" in _sys(calls[0])
+    calls = _answers(monkeypatch, lambda kw: '{"title": "Т", "summary": ["П."]}')
+    claude.title_summary_ex("mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет")
+    assert "Валерий" not in _sys(calls[0])
 
 
 def test_summary_without_numbers_asks_other_not_speakers(monkeypatch) -> None:
