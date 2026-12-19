@@ -186,7 +186,7 @@ print(json.dumps([c["id"] for c in node_settings.local_asr_choices()]))
 
 
 def check_choices(app: Path, env: dict[str, str], models: list[str]) -> list[str]:
-    """local_asr_choices in the bundle: Automatic and the models of mnema-asr."""
+    """local_asr_choices in the bundle: Automatic and the recognizers of mnema-asr."""
     python = app / "Contents" / "Resources" / "python" / "bin" / "python3.12"
     asr = app_helper(app)
     env = {**env, "MNEMA_APP_BUNDLE": str(app), "MNEMA_ASR": str(asr)}
@@ -194,7 +194,8 @@ def check_choices(app: Path, env: dict[str, str], models: list[str]) -> list[str
     if out.returncode != 0:
         raise SmokeError(f"local_asr_choices failed:\n{out.stdout}\n{out.stderr[-3000:]}")
     found = json.loads(out.stdout.strip().splitlines()[-1])
-    expected = ["auto", *models]
+    # the speakers model is listed by mnema-asr but recognizes nothing
+    expected = ["auto", *(m for m in models if m != "speakers")]
     if found != expected:
         raise SmokeError(f"local recognition {found}, mnema-asr lists {models}")
     return expected
