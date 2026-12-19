@@ -19,6 +19,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # transformers' NemotronAsrStreamingFeatureExtractor on the pcm of parakeet-features-v1.npz
 # (scripts/nemotron_reference.py features)
 REFERENCE_FEATURES = FIXTURES / "nemotron-features-v1.npz"
+# transformers' speaker cache over the offline schedule (scripts/nemotron_reference.py cache)
+REFERENCE_CACHE = FIXTURES / "nemotron-cache-v1.npz"
 SR = 16000
 SILENCE = -100.0  # the fake graph's silence embedding
 
@@ -41,7 +43,6 @@ def test_features_without_normalization_are_the_normalized_ones_before_normalizi
     assert float(np.abs(normalized - ref[f"{name}_features"][:, :length]).max()) < 1e-3
 
 
-@pytest.mark.skipif(not REFERENCE_FEATURES.exists(), reason="reference not produced yet")
 @pytest.mark.parametrize("name", ["long", "short"])
 def test_features_match_the_nemotron_front_end(name) -> None:
     ref = np.load(REFERENCE_FEATURES)
@@ -122,6 +123,26 @@ def test_a_full_cache_keeps_264_frames_grouped_by_speaker_with_a_silence_slot_ea
     more[-340:, 1] = 0.9
     _push(cache, _frames(340, 340), more)
     assert len(cache.embeds) == 264 and len(cache.fifo) == 40
+
+
+def test_the_cache_keeps_the_frames_transformers_keeps() -> None:
+    """Six chunks of noisy speech of four speakers and stray frames of the others: after every
+    step the cache holds the same frames in the same order with the same probabilities, and the
+    FIFO the same frames, as transformers' Nemotron3DiarizationSpeakerCache."""
+    ref = np.load(REFERENCE_CACHE)
+    total = int(ref["frames"])
+    cache = nemotron.SpeakerCache()
+    silence = np.full(512, -1.0, np.float32)
+    for step, start in enumerate(range(0, total, nemotron.CHUNK)):
+        end = min(start + nemotron.CHUNK, total)
+        stop = min(end + nemotron.RIGHT_CONTEXT, total)
+        inputs = np.concatenate([cache.frames(), _frames(start + 1, stop - start)])
+        logits = ref[f"logits{step}"].astype(np.float32)
+        assert len(logits) == len(inputs)
+        cache.update(inputs, np.repeat(logits, 8, axis=0), ref[f"mask{step}"], silence, end - start)
+        assert cache.embeds[:, 0].astype(int).tolist() == ref[f"cache{step}"].tolist()
+        assert float(np.abs(cache.probs - ref[f"probs{step}"]).max()) < 1e-6
+        assert cache.fifo[:, 0].astype(int).tolist() == ref[f"fifo{step}"].tolist()
 
 
 # ─────────────────────────────────────────── turns
