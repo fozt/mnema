@@ -156,7 +156,7 @@ struct SuggestionOverlay: View {
     var body: some View {
         let (choices, pick) = suggestions
         if !choices.isEmpty {
-            let height = CGFloat(choices.count) * SuggestionList.row + 8
+            let height = CGFloat(choices.count) * SuggestionList.row + 2 * SuggestionList.padding
             let below = field.maxY + 4 + height <= room.height - 4
             SuggestionList(choices: choices, pick: pick)
                 .frame(width: max(field.width, 200))
@@ -168,30 +168,13 @@ struct SuggestionOverlay: View {
         }
     }
 
-    private var suggestions: ([TitleChoice], (String) -> Void) {
-        if let target = store.renameTarget, store.renaming != nil {
-            let draft = store.renameDraft
-            let typed = draft == target.original ? "" : draft
-            return (
-                TitleSuggest.of(store.titles(section: target.section), typed: typed),
-                { store.commitRename(title: $0) }
-            )
-        }
-        if let edited = store.titleField {
-            let typed = store.shownTitle(edited) == (store.titlePending ?? edited.value)
-                ? "" : store.shownTitle(edited)
-            return (
-                TitleSuggest.of(store.titles(section: edited.section), typed: typed),
-                { store.pickTitle(edited, $0) }
-            )
-        }
-        return ([], { _ in })
-    }
+    private var suggestions: ([TitleChoice], (String) -> Void) { store.suggestions() }
 }
 
 /// Titles dropping down under a field: a click takes one; the count is how many recordings carry it.
 struct SuggestionList: View {
     static let row: CGFloat = 26
+    static let padding: CGFloat = 4
     let choices: [TitleChoice]
     let pick: (String) -> Void
 
@@ -214,7 +197,7 @@ struct SuggestionList: View {
                 .accessibilityLabel(choice.title)
             }
         }
-        .padding(4)
+        .padding(Self.padding)
         .background(.regularMaterial, in: .rect(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12)))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 3)

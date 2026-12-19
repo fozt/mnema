@@ -84,16 +84,20 @@ final class PanelKeys {
         // on one of its suggestions picks it
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self, weak store] event in
-            MainActor.assumeIsolated {
+            let picked = MainActor.assumeIsolated { () -> Bool in
                 guard let self, let store, let window = self.window, event.window === window,
                     store.titleEditing || store.renaming != nil
-                else { return }
-                if Self.inEditedField(event, window) || store.inSuggestions(Self.topLeft(event, window)) {
-                    return
+                else { return false }
+                let point = Self.topLeft(event, window)
+                if event.type == .leftMouseDown, store.pickSuggestion(at: point) {
+                    window.makeFirstResponder(nil)
+                    return true
                 }
+                if Self.inEditedField(event, window) || store.inSuggestions(point) { return false }
                 window.makeFirstResponder(nil)
+                return false
             }
-            return event
+            return picked ? nil : event
         }
     }
 

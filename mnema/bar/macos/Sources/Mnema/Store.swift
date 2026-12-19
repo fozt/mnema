@@ -76,6 +76,36 @@ final class Store {
 
     func inSuggestions(_ point: CGPoint) -> Bool { suggestionsFrame?.contains(point) ?? false }
 
+    /// The suggestions of the title being edited and what picking one does.
+    func suggestions() -> ([TitleChoice], (String) -> Void) {
+        if let target = renameTarget, renaming != nil {
+            let typed = renameDraft == target.original ? "" : renameDraft
+            return (
+                TitleSuggest.of(titles(section: target.section), typed: typed),
+                { self.commitRename(title: $0) }
+            )
+        }
+        if let edited = titleField {
+            let typed = shownTitle(edited) == (titlePending ?? edited.value) ? "" : shownTitle(edited)
+            return (
+                TitleSuggest.of(titles(section: edited.section), typed: typed),
+                { self.pickTitle(edited, $0) }
+            )
+        }
+        return ([], { _ in })
+    }
+
+    /// A press on a suggestion (window point, top-left origin) picks it at once: waiting for the
+    /// button's release would let the field lose focus first, and the list closes before it.
+    func pickSuggestion(at point: CGPoint) -> Bool {
+        guard let frame = suggestionsFrame, frame.contains(point) else { return false }
+        let (choices, pick) = suggestions()
+        let row = Int(((point.y - frame.minY - SuggestionList.padding) / SuggestionList.row).rounded(.down))
+        guard choices.indices.contains(row) else { return false }
+        pick(choices[row].title)
+        return true
+    }
+
     /// The panel's height for this opening: the feed as laid out, at least `Metrics.minPanel` with
     /// recordings, so a recording's summary has room on the same height.
     func lockHeight(_ height: CGFloat) {
