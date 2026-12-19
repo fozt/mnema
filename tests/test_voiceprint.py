@@ -19,9 +19,6 @@ FBANK_FIXTURE = FIXTURES / "voiceprint-fbank-v1.npz"
 SR = 16000
 
 
-@pytest.mark.skipif(
-    not FBANK_FIXTURE.exists(), reason="scripts/voiceprint_reference.py has not been run yet"
-)
 @pytest.mark.parametrize("name", ["long", "short"])
 def test_fbank_matches_the_torchaudio_reference(name) -> None:
     """numpy fbank = torchaudio's kaldi fbank with pyannote's WeSpeaker settings, mean-free."""
