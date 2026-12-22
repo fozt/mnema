@@ -1,3 +1,3 @@
 """mnema: meeting recordings — transcription, translation, title and summary."""
 
-__version__ = "0.7.2"
+__version__ = "0.7.3"
