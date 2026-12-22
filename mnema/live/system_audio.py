@@ -21,6 +21,7 @@ import platform
 import queue
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -36,7 +37,11 @@ SYSTEM_AUDIO_FAILED = "Could not record system audio. See the Mnema log for deta
 
 _TARGET_RATE = 16000
 _QUEUE_SECONDS = 30  # same queue limit as MicSource (see sources.py)
-_TAP_BLOCK_SECONDS = 0.02  # IOProc gets the device buffer (~10-20 ms); estimate for the queue
+_TAP_BLOCK_SECONDS = 0.02  # the smallest block to expect; estimate for the queue
+# A block has to be taken before the next one is due, and Python may wait for the interpreter that
+# long: at the default 512 frames (11 ms) one busy thread lost 3% of the audio, at 4096 none.
+_TAP_BUFFER_FRAMES = 4096
+_SWITCH_SECONDS = 0.001  # while capturing, other threads yield to the callback this soon
 _TAP_MIN_MACOS = (14, 2)  # AudioHardwareCreateProcessTap appeared in macOS 14.2
 _GAP_SLACK_SECONDS = 0.05  # a filled gap may carry the track this far ahead of the clock
 # blocks that stopped coming with the device counter standing still: past this, silence by the clock
@@ -253,6 +258,7 @@ class CoreAudioTapSource(_BufferedSource):
         self._next_sample: float | None = None  # device sample right after the last block
         self._began = False
         self._lost_frames = 0
+        self._switch: float | None = None  # the interpreter's switch interval to restore
         self.set_format(48000.0, 2)
 
     def set_format(self, rate: float, channels: int) -> None:
@@ -345,6 +351,9 @@ class CoreAudioTapSource(_BufferedSource):
                 )
             self._agg_id = agg_id.value
 
+            self._widen_buffer(ca, agg_id.value)
+            self._switch = sys.getswitchinterval()
+            sys.setswitchinterval(min(self._switch, _SWITCH_SECONDS))
             self._install_ioproc(ca, agg_id.value)
             status = ca.AudioDeviceStart(agg_id.value, self._ioproc_id)
             if status != 0:
@@ -462,6 +471,35 @@ class CoreAudioTapSource(_BufferedSource):
             return 48000.0, 2
         return float(asbd.mSampleRate), max(1, int(asbd.mChannelsPerFrame))
 
+    @staticmethod
+    def _widen_buffer(ca: Any, device_id: int) -> None:
+        """Ask our own aggregate device for bigger blocks, as big as it allows; a refusal keeps
+        its default ones."""
+        import ctypes
+
+        def address(selector: bytes) -> Any:
+            return (ctypes.c_uint32 * 3)(
+                int.from_bytes(selector, "big"), int.from_bytes(b"glob", "big"), 0
+            )
+
+        device, none = ctypes.c_uint32(device_id), ctypes.c_uint32(0)
+        limits = (ctypes.c_double * 2)()  # AudioValueRange
+        size = ctypes.c_uint32(ctypes.sizeof(limits))
+        # kAudioDevicePropertyBufferFrameSizeRange
+        status = ca.AudioObjectGetPropertyData(
+            device, address(b"fsz#"), none, None, ctypes.byref(size), limits
+        )
+        frames = _TAP_BUFFER_FRAMES
+        if status == 0 and limits[1]:
+            frames = min(frames, int(limits[1]))
+        value = ctypes.c_uint32(frames)
+        # kAudioDevicePropertyBufferFrameSize
+        status = ca.AudioObjectSetPropertyData(
+            device, address(b"fsiz"), none, None, ctypes.c_uint32(4), ctypes.byref(value)
+        )
+        if status != 0:
+            logger.info("system audio: blocks of %d frames refused, status %s", frames, status)
+
     def _install_ioproc(self, ca: Any, device_id: int) -> None:
         import ctypes
 
@@ -548,6 +586,9 @@ class CoreAudioTapSource(_BufferedSource):
 
     def _teardown(self) -> None:
         """Tear the chain down in reverse order; every step is best effort."""
+        if self._switch is not None:
+            sys.setswitchinterval(self._switch)
+            self._switch = None
         ca = self._ca
         if ca is None:
             return

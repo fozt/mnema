@@ -160,3 +160,33 @@ def test_system_audio_hints_render_in_english(monkeypatch, system) -> None:
     assert _(system_audio.SYSTEM_AUDIO_FAILED) == (
         "Не удалось записать системный звук. Подробности в журнале Mnema"
     )
+
+
+class _Device:
+    """The aggregate device of Core Audio: its buffer size and the biggest it allows."""
+
+    def __init__(self, most: int, *, refuses: bool = False) -> None:
+        self.most, self.refuses, self.frames = most, refuses, 512
+
+    def AudioObjectGetPropertyData(self, _device, _address, _n, _q, _size, out) -> int:  # noqa: N802
+        out[0], out[1] = 15.0, float(self.most)
+        return 0
+
+    def AudioObjectSetPropertyData(self, _device, _address, _n, _q, _size, value) -> int:  # noqa: N802
+        if self.refuses:
+            return -1
+        self.frames = value._obj.value
+        return 0
+
+
+@pytest.mark.parametrize(("most", "frames"), [(4096, 4096), (8192, 4096), (1024, 1024)])
+def test_capture_asks_for_the_biggest_blocks_the_device_allows(most, frames) -> None:
+    device = _Device(most)
+    CoreAudioTapSource._widen_buffer(device, 7)
+    assert device.frames == frames
+
+
+def test_a_device_that_refuses_bigger_blocks_still_records() -> None:
+    device = _Device(4096, refuses=True)
+    CoreAudioTapSource._widen_buffer(device, 7)
+    assert device.frames == 512
