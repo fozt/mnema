@@ -1172,7 +1172,7 @@ def _finalize_live(
     result.refined_labels = refined
     result.silent_labels = [t for t in prepared.writers if t in run.silent]
     result.languages = languages
-    if points:
+    if points or about:
         result.summary_md = write_summary(base, about, points, blocks)
     mp3 = (
         _mix_recording(rec_paths, base, warnings, silent=result.silent_labels, on=p_save)
@@ -1239,7 +1239,8 @@ def _summarize(
         return claude.Summary()
     if remark := _remarks.light(Step.SUMMARY, summary.note):
         warnings.append(remark)
-    if summary.engine != "none" and not summary.points:  # an answer without readable points
+    # nothing readable (a title alone is not); a call of only videos has just the gist
+    if summary.engine != "none" and not (summary.points or summary.about):
         warnings.append(_remarks.summary_garbled())
     return summary.model_copy(update={"title": summary.title.strip()})
 
@@ -1307,7 +1308,7 @@ def summarize_folder(
         if new != base and on_base is not None:
             on_base(new)
     result = LiveResult(transcript_txt=new / "transcript.txt", base=new, speakers=found.speakers)
-    if found.points:
+    if found.points or found.about:
         result.summary_md = write_summary(new, found.about, found.points, found.blocks)
     if translation:
         result.translation_md = new / "translation.md"

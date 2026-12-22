@@ -649,6 +649,25 @@ def test_summary_failure_keeps_files_and_name_then_retries_without_asr(
     assert asr_calls == []
 
 
+def test_a_call_of_only_videos_keeps_its_gist_and_title(tmp_path, monkeypatch) -> None:
+    """The model finds no topics in it, and that is an answer: the gist and the title stay."""
+    answer = {"title": "Ролик о ремонте", "about": "Играл ролик о ремонте.", "topics": []}
+    _model(monkeypatch, lambda: json.dumps(answer, ensure_ascii=False))
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/jobs",
+        json={
+            "op": "recording_summary",
+            "path": _upload(client, "transcript.txt", WORDS.encode()),
+            "params": {"started": STARTED, "name": NAME},
+        },
+    )
+    result = _wait(client, response.json()["id"])["result"]
+    assert result["run"]["status"] == "ok" and result["run"]["remarks"] == []
+    assert result["files"]["summary.txt"].strip() == "Играл ролик о ремонте."
+    assert result["folder"] == "2026-10-22_Ролик о ремонте"
+
+
 def test_full_recording_model_failure_keeps_successful_asr_with_retry_notice(tmp_path, monkeypatch):
     class NoMoney(Exception):
         status_code = 402
