@@ -87,5 +87,6 @@
     "Видео — {n} записей, {size}"
   ],
   "Delete the audio of “{name}”?": "Удалить звук записи «{name}»?",
-  "Delete the video of “{name}”?": "Удалить видео записи «{name}»?"
+  "Delete the video of “{name}”?": "Удалить видео записи «{name}»?",
+  "Could not save the name. Use a name up to 40 characters": "Не удалось сохранить имя. Введите имя до 40 знаков"
 }

@@ -126,6 +126,23 @@ class SummaryLine(BaseModel):
     at: str = ""
 
 
+class VoiceSample(BaseModel):
+    """A stretch of an audio file where one person talks."""
+
+    path: str
+    start: float
+    seconds: float
+
+
+class SpeakerRow(BaseModel):
+    """A person of the opened recording: the key names them (ActionMsg with value)."""
+
+    key: str
+    title: str  # "Валерий", "Speaker 3"
+    name: str = ""  # what the edited field starts with; empty: nobody named them
+    sample: VoiceSample | None = None  # None: no audio, or a recording is being made
+
+
 class RecordView(BaseModel):
     """A recording opened from the feed: its summary inside the panel. Copy is the app's own;
     rename_key — the menu item the title pencil edits in place (ActionMsg with value)."""
@@ -139,6 +156,8 @@ class RecordView(BaseModel):
     lines: list[SummaryLine] = Field(default_factory=list)
     text: str = ""  # summary.txt as is: what Copy puts on the clipboard
     copy_title: str = ""  # "Copy"; empty: no summary to copy
+    speakers: list[SpeakerRow] = Field(default_factory=list)  # told apart in the recording
+    names: list[TitleChoice] = Field(default_factory=list)  # known people of the section
     detail: str = ""  # no summary: the recording's state or remark
     detail_warn: bool = False
     busy: bool = False
@@ -1053,6 +1072,16 @@ def _view() -> RecordView:
         subtitle="Сегодня, 9:15 · 14 мин · Работа",
         rename_key=card.rename_key,
         title_value=card.title_value,
+        speakers=[
+            SpeakerRow(
+                key=f"record:{a}:speaker:system {n}",
+                title=name or f"Собеседник {n}",
+                name=name,
+                sample=VoiceSample(path="/tmp/mnema/system.wav", start=12.0 * n, seconds=8.0),
+            )
+            for n, name in enumerate(("Анна", "", "Борис"), start=1)
+        ],
+        names=[TitleChoice(title="Анна", count=4), TitleChoice(title="Борис", count=1)],
         lines=[
             SummaryLine(
                 kind="text",

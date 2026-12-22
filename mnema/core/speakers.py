@@ -15,6 +15,14 @@ NEAR_S = 0.5  # a word outside every turn joins the nearest one within this dist
 VOICE_SPAN_S = 1.0  # shorter turns say little about the voice
 VOICE_LIMIT_S = 120.0  # speech of one speaker a voiceprint is taken from, at most
 _LABEL = re.compile(r"^(mic|system)(?: ([1-8]))?$")
+NAME_LIMIT = 40
+_ME_WORDS = {"я", "me"}
+# words of the labels people and the summary model see, and ways of saying "I do not know"
+_NOT_NAMES = {
+    *("я", "собеседники", "me", "others", "собеседник", "собеседница", "говорящий"),
+    *("other", "speaker", "неизвестно", "unknown"),
+}
+_NOT_IN_NAMES = re.compile(r"[:\[\]<>\x00-\x1f\x7f]")  # would break a transcript.txt label
 
 
 class Turn(BaseModel):
@@ -33,6 +41,23 @@ def parse_label(label: str | None) -> tuple[str, int | None] | None:
     if not m:
         return None
     return m.group(1), int(m.group(2)) if m.group(2) else None
+
+
+def clean_name(text: str, *, mic: bool) -> str | None:
+    """A speaker's name as the transcript may write it, None when it is no name. mic: the speaker
+    may be the owner ("я" → ME), which only a microphone track can tell."""
+    name = text.strip()
+    if name.casefold() in _ME_WORDS:
+        return ME if mic else None
+    if (
+        not name
+        or len(name) > NAME_LIMIT
+        or _NOT_IN_NAMES.search(name)
+        or parse_label(name) is not None
+        or name.rstrip("0123456789 ").casefold() in _NOT_NAMES
+    ):
+        return None
+    return name
 
 
 def speaker_count(turns: list[Turn]) -> int:

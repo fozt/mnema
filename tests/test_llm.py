@@ -177,6 +177,19 @@ def test_numbered_mic_only_is_not_one_plain_track() -> None:
     assert claude._speakers("mic: Привет\nmic: Да")[1].endswith(claude._ONE_TRACK.format(me="Я"))
 
 
+def test_speakers_already_named_are_people_of_the_call() -> None:
+    """Everybody is named: with my microphone the names are the others, not my track alone;
+    without it nothing is mine. A colon in a text without speakers names nobody."""
+    talk = "[0:00] Сергей: Привет.\n\n[0:03] Даша: Да.\n\n[0:05] Сергей: Начнём.\n"
+    _text, rule, back = claude._speakers(talk + "\n[0:09] mic: Хорошо.\n")
+    assert back == {} and "Метки-имена" in rule and "только моя дорожка" not in rule
+    assert "Моей дорожки в записи нет" not in rule
+    text, rule, _back = claude._speakers(talk)
+    assert text == talk and "Моей дорожки в записи нет" in rule
+    plain = "[0:00] Итог: решили.\n\n[0:03] Дальше идём по плану.\n"
+    assert claude._speakers(plain) == (plain, "", {})
+
+
 def test_summary_names_numbered_speakers(monkeypatch) -> None:
     calls = _answers(
         monkeypatch,

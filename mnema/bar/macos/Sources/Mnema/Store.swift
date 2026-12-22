@@ -80,8 +80,11 @@ final class Store {
     func suggestions() -> ([TitleChoice], (String) -> Void) {
         if let target = renameTarget, renaming != nil {
             let typed = renameDraft == target.original ? "" : renameDraft
+            let choices =
+                target.names.map { TitleSuggest.of($0, typed: typed, atLeast: 1) }
+                ?? TitleSuggest.of(titles(section: target.section), typed: typed)
             return (
-                TitleSuggest.of(titles(section: target.section), typed: typed),
+                choices,
                 { self.commitRename(title: $0) }
             )
         }
@@ -423,4 +426,5 @@ struct RenameTarget: Equatable {
     let key: String
     let original: String
     let section: String
+    var names: [TitleChoice]?  // a speaker is named: suggest people, not the section's titles
 }

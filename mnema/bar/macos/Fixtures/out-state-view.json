@@ -685,6 +685,48 @@
       ],
       "text": "Обсудили сроки задач спринта: договорились сначала закончить тесты.\n\n- [0:00] Тесты\n  - Закончить до среды\n  - Покрыть экспорт\n- [7:40] Рефакторинг\n  - Перенести на следующую неделю",
       "copy_title": "Копировать",
+      "speakers": [
+        {
+          "key": "record:00000000-0000-4000-8000-000000000001:speaker:system 1",
+          "title": "Анна",
+          "name": "Анна",
+          "sample": {
+            "path": "/tmp/mnema/system.wav",
+            "start": 12.0,
+            "seconds": 8.0
+          }
+        },
+        {
+          "key": "record:00000000-0000-4000-8000-000000000001:speaker:system 2",
+          "title": "Собеседник 2",
+          "name": "",
+          "sample": {
+            "path": "/tmp/mnema/system.wav",
+            "start": 24.0,
+            "seconds": 8.0
+          }
+        },
+        {
+          "key": "record:00000000-0000-4000-8000-000000000001:speaker:system 3",
+          "title": "Борис",
+          "name": "Борис",
+          "sample": {
+            "path": "/tmp/mnema/system.wav",
+            "start": 36.0,
+            "seconds": 8.0
+          }
+        }
+      ],
+      "names": [
+        {
+          "title": "Анна",
+          "count": 4
+        },
+        {
+          "title": "Борис",
+          "count": 1
+        }
+      ],
       "detail": "",
       "detail_warn": false,
       "busy": false,

@@ -7,11 +7,11 @@ import SwiftUI
 enum TitleSuggest {
     static let limit = 7
 
-    static func of(_ titles: [TitleChoice], typed: String) -> [TitleChoice] {
+    static func of(_ titles: [TitleChoice], typed: String, atLeast: Int = 2) -> [TitleChoice] {
         let query = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         let shown = titles.filter { choice in
             query.isEmpty
-                ? choice.count >= 2
+                ? choice.count >= atLeast
                 : choice.title.localizedCaseInsensitiveContains(query)
                     && choice.title.compare(query, options: .caseInsensitive) != .orderedSame
         }
@@ -210,10 +210,11 @@ struct SuggestionList: View {
 struct InlineTitleEditor: View {
     let font: NSFont
     let store: Store
+    var placeholder = L("Recording title")
 
     var body: some View {
         TitleTextField(
-            text: store.renameDraft, placeholder: L("Recording title"), focused: true, inline: font,
+            text: store.renameDraft, placeholder: placeholder, focused: true, inline: font,
             onFocus: {},
             onChange: { store.renameDraft = $0 },
             onEnd: { store.endRename() })

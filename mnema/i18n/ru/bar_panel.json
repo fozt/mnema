@@ -98,5 +98,7 @@
   "The model will name it": "Придумает модель",
   "Transcript": "Расшифровка",
   "Folder": "Папка",
-  "Copy": "Копировать"
+  "Copy": "Копировать",
+  "Me": "Я",
+  "Speaker {number}": "Собеседник {number}"
 }

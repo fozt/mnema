@@ -1525,6 +1525,8 @@ class BarRuntime:
                 lambda: title_of(self._folder_of(id) or folder),
                 lambda name: self.rename_folder(folder, name, record_id=id),
             )
+        elif action.startswith("speaker:") and value is not None:
+            self.name_speaker(folder, action.removeprefix("speaker:"), value)
         elif action.startswith("move:"):
             self.move_folder(folder, action.removeprefix("move:"), record_id=id)
         elif action == "new_section":
@@ -1786,6 +1788,17 @@ class BarRuntime:
             else:
                 self._follow(folder, new)
         self._scan_unfinished()  # paths in the list may point to the old folder name
+        self._library_changed()
+
+    def name_speaker(self, folder: Path, label: str, name: str) -> None:
+        """The user says who a speaker of the recording is (live.people.name_person)."""
+        from ..live.people import name_person
+
+        with FILES_LOCK:
+            if str(folder.absolute()) in self._sync_busy():
+                return  # being processed: the speakers are about to be told apart anew
+            if not name_person(folder, label, name):
+                self.state.error = _("Could not save the name. Use a name up to 40 characters")
         self._library_changed()
 
     def _follow(self, folder: Path, new: Path) -> None:

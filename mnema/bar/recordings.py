@@ -30,6 +30,7 @@ from ..library.walk import read_folder, walk
 from ..live import meta
 from ..live.meta import META_FILE, RecordState
 from ..live.naming import display_title, folder_title, free_name, recording_start, wav_seconds
+from ..live.people import Person
 from ..live.setup import PROCESSING_MARK, folder_state
 from ..live.video import VIDEOS
 from ..sync.scan import FILES_LOCK, ensure_identity, renew_identity
@@ -389,6 +390,31 @@ def move_record(root: Path, folder: Path, section: str, *, create: bool = False)
             target = free_name(parent / folder.name)
             folder.rename(target)  # taken meanwhile: OSError, the folder stays
         return target
+
+
+class Speakers(BaseModel):
+    """The people of the opened recording and the known names of its section."""
+
+    people: list[Person] = Field(default_factory=list)
+    names: dict[str, int] = Field(default_factory=dict)  # name → recordings, frequent first
+    audio: dict[str, Path] = Field(default_factory=dict)  # track → its file
+
+
+def speakers_of(folder: Path, root: Path) -> Speakers:
+    """The people of a recording, their voices' files and the names its section knows."""
+    from ..live.people import known_names, people
+    from ..live.voices import section_voices
+
+    found = people(folder)
+    if not found:
+        return Speakers()
+    mix = folder / "recording.mp3"
+    audio = {}
+    for track in ("system", "mic"):
+        path = next((p for p in (folder / f"{track}.wav", mix) if p.is_file()), None)
+        if path is not None:
+            audio[track] = path
+    return Speakers(people=found, names=known_names(section_voices(folder, root)), audio=audio)
 
 
 def find_recording(root: Path, id: str) -> Path | None:

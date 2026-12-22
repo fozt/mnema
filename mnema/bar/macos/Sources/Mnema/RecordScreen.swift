@@ -87,6 +87,7 @@ struct RecordScreen: View {
                     ForEach(Array(view.lines.enumerated()), id: \.offset) { _, line in
                         SummaryRow(line: line)
                     }
+                    if !view.speakers.isEmpty { SpeakerList(view: view, store: store) }
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,6 +145,70 @@ struct RecordScreen: View {
         NSPasteboard.general.setString(view.text, forType: .string)
         copied.on = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied.on = false }
+    }
+}
+
+/// Who talked, under the summary: a click on the name gives or changes it, the play button lets
+/// hear the voice.
+private struct SpeakerList: View {
+    let view: RecordView
+    let store: Store
+    @StateObject private var voice = VoicePlayer()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(L("Speakers"))
+                .fontWeight(.medium)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 14)
+                .padding(.bottom, 2)
+            ForEach(view.speakers) { person in
+                HStack(spacing: 6) {
+                    play(person)
+                    if store.renaming == person.id {
+                        InlineTitleEditor(font: .systemFont(ofSize: 13), store: store, placeholder: L("Name"))
+                    } else {
+                        Button { edit(person) } label: {
+                            HStack(spacing: 6) {
+                                Text(person.title)
+                                    .foregroundStyle(person.name.isEmpty ? .secondary : .primary)
+                                    .lineLimit(1)
+                                Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("Name"))
+                        .accessibilityLabel(person.title)
+                        .accessibilityHint(L("Name"))
+                    }
+                }
+                .frame(height: 24)
+            }
+        }
+        .onDisappear { voice.stop() }
+        .onChange(of: view.id) { voice.stop() }
+        .onChange(of: view.speakers) { if view.speakers.allSatisfy({ $0.sample == nil }) { voice.stop() } }
+    }
+
+    @ViewBuilder private func play(_ person: SpeakerRow) -> some View {
+        if let sample = person.sample {
+            let playing = voice.playing == sample
+            Button { voice.toggle(sample) } label: {
+                Image(systemName: playing ? "stop.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+            .help(playing ? L("Stop") : L("Listen"))
+            .accessibilityLabel(playing ? L("Stop") : L("Listen"))
+        }
+    }
+
+    private func edit(_ person: SpeakerRow) {
+        store.beginRename(
+            RenameTarget(id: person.id, key: person.key, original: person.name, section: "", names: view.names))
     }
 }
 

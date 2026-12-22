@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from ..config import library_root
 from ..i18n import _
+from ..live.meta import META_FILE
 from . import range_pick  # its labels are read at use time, in the current language
 from .panel import panel_model
 from .protocol import (
@@ -50,7 +51,7 @@ from .protocol import (
     encode,
 )
 from .range_pick import LANGS, RangeAnswer, RangeRequest
-from .recordings import LibraryView, library, with_folders
+from .recordings import LibraryView, Speakers, library, speakers_of, with_folders
 from .runtime import BarRuntime, FormEvent, FormUpdate
 from .settings_model import settings_model
 from .state import MenuEnv, Phase
@@ -291,10 +292,27 @@ class Engine:
         self._library = LibraryView()
         self._cards: list[Any] = []  # the feed plus queued folders outside the library
         self._library_at = float("-inf")
+        self._speakers: tuple[Any, Speakers] = (None, Speakers())  # of the opened recording
         self._env = MenuEnv()
         self._env_at = float("-inf")
         self._env_rev = -1
         self._done = threading.Event()
+
+    def _opened_speakers(self) -> Speakers:
+        """The opened recording's speakers, read again only when its files or the library change."""
+        opened = next((c for c in self._cards if c.id == self.rt.state.viewing), None)
+        if opened is None:
+            return Speakers()
+        stamps = []
+        for name in (META_FILE, "transcript.txt", "system.wav", "mic.wav", "recording.mp3"):
+            try:
+                stamps.append((opened.path / name).stat().st_mtime_ns)
+            except OSError:
+                stamps.append(0)
+        key = (opened.path, self.rt.library_rev, *stamps)
+        if self._speakers[0] != key:
+            self._speakers = (key, speakers_of(opened.path, self._root()))
+        return self._speakers[1]
 
     def _redraw(self, kind: str) -> None:
         """A tick or a change; while one is still waiting, a second is not queued: a slow redraw
@@ -435,6 +453,7 @@ class Engine:
             self._cards,
             settings,
             sections=self._library.sections,
+            speakers=self._opened_speakers(),
         )
         line = encode(StateMsg(panel=panel))
         if line == self._line:

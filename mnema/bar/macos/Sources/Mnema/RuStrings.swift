@@ -38,6 +38,10 @@ let ruStrings: [String: String] = [
     "Recording title": "Название записи",
     "Rename": "Переименовать",
     "Copied": "Скопировано",
+    "Speakers": "Собеседники",
+    "Name": "Имя",
+    "Listen": "Послушать",
+    "Stop": "Остановить",
     "{n}%": "{n} %",
 
     // Settings

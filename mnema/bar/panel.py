@@ -8,10 +8,13 @@ import re
 import textwrap
 import unicodedata
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from ..connection import VersionGap, version_gap
+from ..core.speakers import ME
 from ..i18n import _, _n, fmt_bar_panel
 from ..live.meta import UNFINISHED, RecordState
+from ..live.people import Person
 from .protocol import (
     Button,
     Card,
@@ -27,12 +30,14 @@ from .protocol import (
     SettingsField,
     SettingsModel,
     Source,
+    SpeakerRow,
     StatusItem,
     SummaryLine,
     TitleChoice,
     TitleField,
+    VoiceSample,
 )
-from .recordings import Media, RecordingCard, removable
+from .recordings import Media, RecordingCard, Speakers, removable
 from .settings_model import server_label
 from .state import (
     MOVE_TO_SECTION,
@@ -424,9 +429,23 @@ def _title_field(state: BarState, section: str) -> TitleField:
     )
 
 
-def _view(c: RecordingCard, card: Card) -> RecordView:
+def _speaker(c: RecordingCard, person: Person, audio: dict[str, Path], *, play: bool) -> SpeakerRow:
+    track, _space, number = person.label.partition(" ")
+    path, sample = audio.get(track), person.sample
+    return SpeakerRow(
+        key=f"record:{c.id}:speaker:{person.label}",
+        title=_("Me") if person.name == ME else person.name or _("Speaker {number}", number=number),
+        name=_("Me") if person.name == ME else person.name,
+        sample=VoiceSample(path=str(path), start=sample.start, seconds=sample.seconds)
+        if play and path is not None and sample is not None
+        else None,
+    )
+
+
+def _view(c: RecordingCard, card: Card, speakers: Speakers, *, idle: bool) -> RecordView:
     """The recording opened from the feed: the whole summary, or the card's state when there is
-    none; under it the card's button, the transcript and the folder; the card's menu."""
+    none; its speakers; under it the card's button, the transcript and the folder; the card's
+    menu. A voice does not play during a recording: it would get into it."""
     keys = {b.key for b in card.menu}
     buttons = list(card.buttons)
     for action, label in (("transcript", _("Transcript")), ("folder", _("Folder"))):
@@ -444,6 +463,10 @@ def _view(c: RecordingCard, card: Card) -> RecordView:
         lines=summary_lines(summary),
         text=summary,
         copy_title=_("Copy") if summary else "",
+        speakers=[]
+        if card.busy
+        else [_speaker(c, p, speakers.audio, play=idle) for p in speakers.people],
+        names=[TitleChoice(title=n, count=k) for n, k in speakers.names.items()],
         detail="" if summary else card.detail,
         detail_warn=False if summary else card.detail_warn,
         busy=card.busy,
@@ -462,6 +485,7 @@ def panel_model(
     *,
     now: datetime | None = None,
     sections: list[str] | None = None,
+    speakers: Speakers | None = None,
 ) -> PanelModel:
     now = now or datetime.now()
     idle = state.phase == Phase.IDLE  # not recording; queued processing does not count
@@ -611,7 +635,7 @@ def panel_model(
     ]
     view = next(
         (
-            _view(c, card)
+            _view(c, card, speakers or Speakers(), idle=idle)
             for c, card in zip(cards, shown_cards, strict=True)
             if c.id == state.viewing
         ),

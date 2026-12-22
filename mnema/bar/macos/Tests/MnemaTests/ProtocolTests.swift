@@ -753,3 +753,29 @@ private func placeholders(_ text: String) -> [String] {
     released.forEach { $0() }
     #expect(sent == [.action(key: "record_title", value: "Дейли")])
 }
+
+/// A speaker of the opened recording is named in place: known people are suggested even when met
+/// once, a picked one goes to the engine with the speaker's key, and the recording's own title is
+/// not touched.
+@MainActor @Test func aSpeakerIsNamedInPlace() throws {
+    guard case .state(let panel) = try Wire.decode(line: fixture("out-state-view")) else {
+        Issue.record("not a state")
+        return
+    }
+    let view = try #require(panel.view)
+    #expect(view.speakers.map(\.title) == ["Анна", "Собеседник 2", "Борис"])
+    let unknown = try #require(view.speakers.first { $0.name.isEmpty })
+    let store = Store(panel: panel)
+    var sent: [Incoming] = []
+    store.sink = { sent.append($0) }
+    let target = RenameTarget(
+        id: unknown.id, key: unknown.key, original: unknown.name, section: "", names: view.names)
+    store.beginRename(target)
+    store.commitRename()  // left without typing
+    #expect(sent.isEmpty)
+    store.beginRename(target)
+    let (choices, pick) = store.suggestions()
+    #expect(choices.map(\.title) == ["Анна", "Борис"])
+    pick("Борис")
+    #expect(sent == [.action(key: unknown.key, value: "Борис")] && store.renaming == nil)
+}

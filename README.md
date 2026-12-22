@@ -359,7 +359,8 @@ introduces themselves), the summary model puts the name in place of the number:
 the same section gets its name back by itself. Voices are matched within a section (a folder in
 `~/mnema`); recordings at the top of the library form their own group. Names by voice need the
 Mac or Linux app: phone recordings get numbers and the names from the summary. A speaker nobody
-could name keeps the number. Nothing needs labeling by hand.
+could name keeps the number. On the Mac, open the recording: *Speakers* under the summary plays each
+voice, and a click on it gives or corrects the name. Once is enough, the voice is known from then on.
 
 Voiceprints and names are kept in the recording's `.mnema-meta.json` in your library, so they
 sync with the recordings and are stored nowhere else.

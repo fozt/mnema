@@ -99,6 +99,22 @@ struct SummaryLine: Codable, Hashable {
 }
 
 /// A recording opened from the feed: its summary in the panel.
+/// A stretch of an audio file where one person talks.
+struct VoiceSample: Codable, Hashable {
+    var path: String
+    var start: Double
+    var seconds: Double
+}
+
+/// A person of the opened recording; the key names them (an action with a value).
+struct SpeakerRow: Codable, Hashable, Identifiable {
+    var key: String
+    var title: String  // the name, or the number of an unnamed one
+    var name: String  // empty: nobody named them
+    var sample: VoiceSample?  // nil: no audio, or a recording is being made
+    var id: String { key }
+}
+
 struct RecordView: Codable, Hashable {
     var id: String
     var back: ButtonModel
@@ -109,6 +125,8 @@ struct RecordView: Codable, Hashable {
     var lines: [SummaryLine]
     var text: String  // what Copy puts on the clipboard
     var copyTitle: String  // empty: nothing to copy
+    var speakers: [SpeakerRow]
+    var names: [TitleChoice]  // known people of the section, for suggestions
     var detail: String  // no summary: the state or a remark
     var detailWarn: Bool
     var busy: Bool

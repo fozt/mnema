@@ -15,7 +15,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from ..core.base import LANG_NAMES, STAMP, Progress, noop, parse_stamp, unstamped
-from ..core.speakers import ME, parse_label
+from ..core.speakers import clean_name, parse_label
 from ..i18n import _
 from . import limits, providers
 from .config import Credentials, LLMSettings, credentials_for
@@ -434,7 +434,26 @@ _HEARD = (
 _PART_NUMBERED = (
     " Имён людям с метками с номером не давай: оставляй метку как есть, имена выберет итог."
 )
+# Speakers already named in the transcript, by the voice or by the user.
+_NAMED_RULE = (
+    " Метки-имена — участники звонка, узнанные заранее: каждый говорит только под своей меткой, "
+    "называй их этими именами."
+)
+_NO_MIC = (
+    " Моей дорожки в записи нет, моих слов в тексте нет: мне ничего не приписывай, в mine — "
+    "только то, что мне прямо поручили по имени."
+)
 _LABEL = re.compile(rf"^({STAMP} )?(mic|system)(?: ([1-8]))?:", flags=re.M)
+_STAMPED = re.compile(rf"^{STAMP} (?:([^:\n\[\]]{{1,40}}):)?", flags=re.M)
+
+
+def _told(text: str) -> set[str]:
+    """Names standing for speakers: every timed paragraph starts with a label, some of them a
+    name that comes back. "Итог: решили" in a text without speakers is not one."""
+    starts = [m[1] for m in _STAMPED.finditer(text)]
+    if not starts or None in starts or len(set(starts)) == len(starts):
+        return set()
+    return {s for s in starts if parse_label(s) is None}
 
 
 def _numbered_prefix(back: dict[str, str]) -> str:
@@ -469,7 +488,8 @@ def _speakers(text: str) -> tuple[str, str, dict[str, str]]:
     ru = me == "Я"
     one_other, one_mic = ("Собеседник", "Говорящий") if ru else ("Other", "Speaker")
     found = list(_LABEL.finditer(text))
-    if not found:
+    told = _told(text)
+    if not found and not told:
         return text, "", {}
     back: dict[str, str] = {}
 
@@ -487,7 +507,11 @@ def _speakers(text: str) -> tuple[str, str, dict[str, str]]:
         rule += _NUMBERED_RULE.format(
             examples=_numbered_examples(back), other=_numbered_prefix(back)
         )
-    if any(m[2] == "system" for m in found):
+    if told:
+        rule += _NAMED_RULE
+    if told and not any(m[2] == "mic" for m in found):
+        rule += _NO_MIC
+    elif told or any(m[2] == "system" for m in found):
         rule += _ROOM.format(me=me)
     elif all(m[3] for m in found):
         rule += _NUMBERED_MIC.format(speaker=one_mic)
@@ -762,32 +786,13 @@ def _parse_summary(raw: str, labels: dict[str, str] | None = None) -> Summary:
     )
 
 
-_NAME_LIMIT = 40
-# words of the labels the model is shown, and its ways of saying it does not know
-_NOT_NAMES = {
-    *(w.casefold() for pair in _SPEAKERS.values() for w in pair),
-    *("собеседник", "собеседница", "говорящий", "other", "speaker", "неизвестно", "unknown"),
-}
-_NOT_IN_NAMES = re.compile(r"[:\[\]<>\x00-\x1f\x7f]")  # would break a transcript.txt label
-_ME_WORDS = {"я", "me"}
-
-
 def _name(name: str, label: str, labels: dict[str, str]) -> str | None:
     """The model's name for a speaker as the transcript may write it; None when it is no name."""
-    if name.casefold() in _ME_WORDS:  # the owner, as only a mic-only recording can tell
-        mic_only = all(v.startswith("mic") for v in labels.values())
-        return ME if mic_only and label.startswith("mic") else None
-    bare = name.rstrip("0123456789 ").casefold()
-    if (
-        not name
-        or len(name) > _NAME_LIMIT
-        or _NOT_IN_NAMES.search(name)
-        or parse_label(name) is not None
-        or name.casefold() in {k.casefold() for k in labels}
-        or bare in _NOT_NAMES
-    ):
+    # the owner, as only a mic-only recording can tell
+    mic_only = all(v.startswith("mic") for v in labels.values())
+    if name.casefold() in {k.casefold() for k in labels}:
         return None
-    return name
+    return clean_name(name, mic=mic_only and label.startswith("mic"))
 
 
 def _names(raw: object, labels: dict[str, str]) -> dict[str, str]:

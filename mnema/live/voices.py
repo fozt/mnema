@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 VOICE_MATCH = 0.70  # minimal cosine of two voiceprints of one person
 MARGIN = 0.08  # the chosen name beats every other name's best cosine by this much
 NEAREST = 5  # known voiceprints that vote for a name
+SURE = 0.80  # this close to a voice the user named, the summary model's other name is a mistake
 # model pairs with comparable voiceprints: the Mac's CoreML and the server's ONNX WeSpeaker give
 # the same print (cosine 0.98-1.00 on the same spans of a daily, 2026-12-19)
 COMPATIBLE: frozenset[frozenset[str]] = frozenset({frozenset({MAC_VOICE_MODEL, ONNX_VOICE_MODEL})})
@@ -35,8 +36,9 @@ def vote(entry: SpeakerEntry) -> str | None:
     return entry.name if entry.source in ("llm", "track") else entry.llm_name
 
 
-def _entries(path: Path) -> list[SpeakerEntry]:
-    """Voiceprints with a vote of the last run that has any; broken data gives none."""
+def _entries(path: Path, *, confirmed: bool = False) -> list[SpeakerEntry]:
+    """Voiceprints with a vote of the last run that has any; broken data gives none. confirmed:
+    only those the user named."""
     try:
         runs = json.loads((path / META_FILE).read_text(encoding="utf-8"))["runs"]
     except (OSError, ValueError, LookupError, TypeError):
@@ -51,7 +53,7 @@ def _entries(path: Path) -> list[SpeakerEntry]:
                 entry = SpeakerEntry.model_validate(item)
             except ValueError:
                 continue
-            if vote(entry) and entry.voice:
+            if vote(entry) and entry.voice and (entry.confirmed or not confirmed):
                 found.append(entry)
         return found
     return []
@@ -59,7 +61,8 @@ def _entries(path: Path) -> list[SpeakerEntry]:
 
 def section_voices(base: Path, root: Path) -> list[SpeakerEntry]:
     """Named voiceprints of the recordings in base's section (the library root is its own
-    circle), without base itself. A folder outside the library has no section."""
+    circle). Of base itself only those the user named: they outlive processing it again. A
+    folder outside the library has no section."""
     root = root.absolute()
     folder = base.absolute().parent
     if folder != root and folder.parent != root:
@@ -69,7 +72,8 @@ def section_voices(base: Path, root: Path) -> list[SpeakerEntry]:
     except OSError:
         logger.warning("could not read the section %s", folder, exc_info=True)
         return []
-    return [e for p in siblings if (p / META_FILE).is_file() for e in _entries(p)]
+    found = [e for p in siblings if (p / META_FILE).is_file() for e in _entries(p)]
+    return [*found, *_entries(base, confirmed=True)]
 
 
 def _decode(voice: str | None) -> Any:
@@ -91,6 +95,22 @@ def _decode(voice: str | None) -> Any:
     return v / norm if norm > 0 else None
 
 
+def _corrected(pool: list[tuple[str, Any, bool]]) -> list[tuple[str, Any]]:
+    """Votes (name, voice, whether the user gave the name) with the summary model's mistakes put
+    right: a voice this close to one the user named, and to no other they named, is that person."""
+    sure = [(name, v) for name, v, confirmed in pool if confirmed]
+    votes = []
+    for name, v, confirmed in pool:
+        if sure and not confirmed:
+            scored = sorted(((float(v @ u), n) for n, u in sure), reverse=True)
+            best, who = scored[0]
+            rival = max((s for s, n in scored if n != who), default=-1.0)
+            if best >= SURE and best - rival >= MARGIN:
+                name = who
+        votes.append((name, v))
+    return votes
+
+
 def match(
     found: Mapping[str, str | None],
     model: str,
@@ -105,8 +125,8 @@ def match(
     closest), ME only on the mic track."""
     import numpy as np
 
-    pool = [
-        (name, v)
+    voices = [
+        (name, v, e.confirmed)
         for e in known
         if (name := vote(e))
         and e.model is not None
@@ -114,6 +134,7 @@ def match(
         and (name != ME or track == "mic")
         and (v := _decode(e.voice)) is not None
     ]
+    pool = _corrected(voices)
     candidates: list[tuple[float, str, str]] = []  # (best cosine, label, name)
     for label, voice in found.items():
         vec = _decode(voice)

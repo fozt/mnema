@@ -49,6 +49,7 @@ class SpeakerEntry(BaseModel):
     llm_name: str | None = None  # the summary model's name for a speaker the voice named
     voice: str | None = None  # base64 float16 little-endian, 256 values
     model: str | None = None  # id of the model that made the voiceprint
+    confirmed: bool = False  # the user gave the name (source stays "llm": older versions read it)
 
 
 class LightRun(BaseModel):

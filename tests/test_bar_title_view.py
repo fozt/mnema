@@ -3,6 +3,7 @@ a card, and a recording opened in the panel with its whole summary."""
 
 from __future__ import annotations
 
+import base64
 import io
 import unicodedata
 from datetime import datetime
@@ -13,9 +14,15 @@ from test_bar import _AskPlatform, _job_key, _patch_record
 from test_bar_headless import _engine, _line, _Out
 from test_bar_panel import _action, _card, _panel, _Platform, _rec
 
+from mnema.bar.panel import panel_model
 from mnema.bar.protocol import ActionMsg, AskMsg, PanelMsg, StateMsg, SummaryLine
+from mnema.bar.recordings import Speakers
 from mnema.bar.runtime import BarRuntime
-from mnema.bar.state import BarState
+from mnema.bar.settings_model import settings_model
+from mnema.bar.state import BarPrefs, BarState, MenuEnv, Phase
+from mnema.live import meta
+from mnema.live.meta import SpeakerEntry
+from mnema.live.people import Person, Sample
 
 
 @pytest.fixture
@@ -280,3 +287,64 @@ def test_engine_takes_the_typed_title(tmp_path, root) -> None:
     states = [m for m in msgs if isinstance(m, StateMsg)]
     assert states[-1].panel.idle.title.value == "Дейли"
     assert engine.rt.state.title == "Дейли"
+
+
+# ── the speakers of an opened recording ─────────────────────────────────────────
+
+
+def test_a_speaker_named_in_the_opened_recording(tmp_path, root) -> None:
+    """The engine: the opened recording lists its speakers with a stretch of the track to listen
+    to; a typed name goes to the transcript and is suggested in the section from then on."""
+    folder = _rec(root, "2026-09-30_Дейли", datetime(2026, 9, 30, 9, 0))
+    (folder / "transcript.txt").write_text(
+        "[0:00] system 1: Привет, начнём с задач на сегодня.\n\n[0:04] system 2: Давай.\n",
+        encoding="utf-8",
+    )
+    (folder / "system.wav").write_bytes(bytes(100))
+    voices = [
+        SpeakerEntry(label=f"system {n}", voice=base64.b64encode(half).decode(), model="m")
+        for n, half in ((1, b"\x00\x3c" + bytes(510)), (2, bytes(2) + b"\x00\x3c" + bytes(508)))
+    ]
+    meta.append(folder, meta.Run(voices=voices))
+    out = _Out()
+    engine = _engine(tmp_path, root, out)
+    engine.send_state()
+    [card] = out.rest()[-1].panel.cards
+    engine.rt.handle(f"record:{card.id}:view")
+    engine.send_state()
+    view = out.rest()[-1].panel.view
+    assert [(s.title, s.name) for s in view.speakers] == [
+        ("Собеседник 1", ""),
+        ("Собеседник 2", ""),
+    ]
+    sample = view.speakers[0].sample
+    assert (Path(sample.path).name, sample.start) == ("system.wav", 0.0) and sample.seconds <= 4
+
+    engine.rt.handle(view.speakers[1].key, "Сергей")
+    engine.send_state()
+    view = out.rest()[-1].panel.view
+    assert [s.title for s in view.speakers] == ["Собеседник 1", "Сергей"]
+    assert [(n.title, n.count) for n in view.names] == [("Сергей", 1)]
+    assert "[0:04] Сергей: Давай." in (folder / "transcript.txt").read_text(encoding="utf-8")
+
+    engine.rt.handle(view.speakers[0].key, "a: b")
+    assert "до 40 знаков" in engine.rt.state.error
+
+
+def test_no_voice_plays_while_a_recording_is_made(tmp_path) -> None:
+    """The system track would record it."""
+    card = _card(tmp_path / "a", title="Дейли")
+    found = Speakers(
+        people=[Person(label="system 1", sample=Sample(track="system", start=0, seconds=3))],
+        audio={"system": tmp_path / "system.wav"},
+    )
+
+    def row(phase: Phase):
+        state, prefs, env = BarState(viewing=card.id, phase=phase), BarPrefs(), MenuEnv(mac=True)
+        view = panel_model(
+            state, prefs, env, [card], settings_model(prefs, env), speakers=found
+        ).view  # fmt: skip
+        return view.speakers[0]
+
+    assert row(Phase.IDLE).sample is not None
+    assert row(Phase.RECORDING).sample is None

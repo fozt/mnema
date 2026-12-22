@@ -104,6 +104,13 @@ def name_transcript(path: Path, names: Mapping[str, str]) -> None:
         _atomic_bytes(path, named_text.encode("utf-8"))
 
 
+def rename_speaker(path: Path, before: str, after: str) -> None:
+    """transcript.txt with one speaker's paragraphs under another name."""
+    text = path.read_text(encoding="utf-8")
+    if (new := relabel(text, {before: after})) != text:
+        _atomic_bytes(path, new.encode("utf-8"))
+
+
 def relabel(text: str, labels: Mapping[str, str]) -> str:
     """A transcript text with the speakers at its paragraph starts replaced: name → label."""
     return _starts(text, lambda who: labels.get(who, who)) if labels else text
