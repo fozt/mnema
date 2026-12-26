@@ -348,14 +348,14 @@ def test_transcribe_txt_starts_with_title_line(tmp_path: Path, monkeypatch):
     import mnema.cli.commands as commands
     from mnema.cli.parser import build_parser
 
-    rec = tmp_path / "Дейли про релиз.mov"
+    rec = tmp_path / "Летучка про релиз.mov"
     rec.write_bytes(b"v")
     _fake_transcribe_env(monkeypatch, {"text": "привет команда", "segments": [], "language": "ru"})
 
     commands.cmd_transcribe(build_parser().parse_args(["transcribe", str(rec), "--local"]))
 
-    out = tmp_path / "Дейли про релиз.txt"
-    assert out.read_text(encoding="utf-8") == "Дейли про релиз\n\nпривет команда\n"
+    out = tmp_path / "Летучка про релиз.txt"
+    assert out.read_text(encoding="utf-8") == "Летучка про релиз\n\nпривет команда\n"
 
 
 def test_transcribe_output_into_a_new_folder_creates_it(tmp_path: Path, monkeypatch):
@@ -1450,7 +1450,7 @@ def test_a_folder_walk_skips_the_recording_video(tmp_path):
     and one named explicitly, are taken."""
     from mnema import cli
 
-    rec = tmp_path / "2026-11-01_Собеседование"
+    rec = tmp_path / "2026-11-01_Лекция"
     rec.mkdir()
     for name in ("mic.wav", "video.mp4", "screen.mov", ".mnema-video.mp4", ".mnema-meta.json"):
         (rec / name).write_bytes(b"x")

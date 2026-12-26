@@ -122,6 +122,34 @@ def test_new_recording_is_created_inside_the_section(monkeypatch, tmp_path, note
     assert unfinished_sessions(notes) == [] and rt.prefs.record_section == "Работа"
 
 
+def test_section_changed_while_recording_takes_the_recording_there(monkeypatch, tmp_path, notes):
+    """Started in the wrong section: the row is there while recording too, and on stop the
+    recording goes to the section chosen last, before it is processed."""
+    monkeypatch.setenv("MNEMA_MODEL", "")
+    monkeypatch.setenv("MNEMA_API_KEY", "")
+    captured: dict = {}
+    _patch_record(monkeypatch, tmp_path, captured)
+    monkeypatch.setenv("MNEMA_LIVE_DIR", str(notes))
+    save_prefs(BarPrefs(record_section="Работа"), tmp_path / "bar.json")
+    rt = BarRuntime(platform=_AskPlatform("Итоги"), prefs_file=tmp_path / "bar.json")
+    rt.handle("start")
+    assert captured["started"].wait(10)
+    before = set((notes / "Работа").iterdir())
+    settings = settings_model(rt.prefs, MenuEnv())
+    panel = panel_model(rt.state, rt.prefs, MenuEnv(), [], settings, sections=["Пустой", "Работа"])
+    assert panel.recording is not None and panel.recording.section is not None
+    assert panel.recording.section.value == "Работа"
+    assert _section_menu(rt).title == "Раздел: Работа"  # the Linux menu
+    rt.handle("record_section:Пустой")
+    assert set((notes / "Работа").iterdir()) == before  # nothing moves under the recorder
+    rt.handle("stop")
+    rt.join(20)
+    result = rt.state.last_result
+    assert result is not None and result.parent.parent == notes / "Пустой"
+    assert not rt.state.error and rt.prefs.record_section == "Пустой"
+    assert [p.name for p in (notes / "Работа").iterdir()] == ["2026-10-01_08-00"]
+
+
 @pytest.mark.parametrize("chosen", ["Архив", "2026-10-02_09-00", "../x"])
 def test_section_gone_records_in_root_and_resets(monkeypatch, tmp_path, notes, chosen, caplog):
     """The section is missing on disk, is a recording rather than a section, or has an unsafe name —

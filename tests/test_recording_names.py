@@ -22,12 +22,12 @@ def test_automatic_title_names_the_folder_and_keeps_its_history(tmp_path):
     (folder / meta.META_FILE).write_text(json.dumps(history), encoding="utf-8")
     (folder / "transcript.txt").write_text("mic: API-клиент\n", encoding="utf-8")
 
-    named = rename_session(folder, "Дейли: API и API-клиент")
-    assert named.name == "2026-10-21_Дейли API и API-клиент"
+    named = rename_session(folder, "Летучка: API и API-клиент")
+    assert named.name == "2026-10-21_Летучка API и API-клиент"
     assert json.loads((named / meta.META_FILE).read_text(encoding="utf-8")) == history
-    assert title_of(named) == "Дейли API и API-клиент"
-    assert result_name(named / "transcript.txt") == "Дейли API и API-клиент · 21.10"
-    assert library(tmp_path).cards[0].title == "Дейли API и API-клиент"
+    assert title_of(named) == "Летучка API и API-клиент"
+    assert result_name(named / "transcript.txt") == "Летучка API и API-клиент · 21.10"
+    assert library(tmp_path).cards[0].title == "Летучка API и API-клиент"
 
 
 @pytest.mark.parametrize("name", ["2026-10-21_08-35", "2026-10-21_08-35 (2)"])
@@ -65,10 +65,10 @@ def test_manual_range_in_title_is_not_duplicated_on_collision(tmp_path):
     first, second = tmp_path / "2026-10-21_08-35", tmp_path / "2026-10-21_09-35"
     first.mkdir()
     second.mkdir()
-    title = "Дейли (1.00–2.00)"
+    title = "Летучка (1.00–2.00)"
     a = rename_session(first, title)
     b = rename_session(second, title)
-    assert b.name == "2026-10-21_Дейли (1.00–2.00) (2)"
+    assert b.name == "2026-10-21_Летучка (1.00–2.00) (2)"
     assert title_of(a) == title_of(b) == title
 
 
@@ -96,9 +96,9 @@ def test_unnamed_part_displays_time_and_range(tmp_path, name):
 def test_naming_a_part_keeps_its_range_and_drops_the_collision_mark(tmp_path):
     folder = tmp_path / "2026-10-21_08-35 (0.10–1.35) (2)"
     folder.mkdir()
-    named = rename_session(folder, "Дейли API")
-    assert named.name == "2026-10-21_Дейли API (0.10–1.35)"
-    assert title_of(named) == "Дейли API (0.10–1.35)"
+    named = rename_session(folder, "Летучка API")
+    assert named.name == "2026-10-21_Летучка API (0.10–1.35)"
+    assert title_of(named) == "Летучка API (0.10–1.35)"
 
 
 def test_rename_changes_only_the_folder_name_and_keeps_the_part(tmp_path, monkeypatch):
@@ -117,8 +117,8 @@ def test_rename_changes_only_the_folder_name_and_keeps_the_part(tmp_path, monkey
     rt = BarRuntime(prefs_file=tmp_path / "bar.json")
     rt.state.last_result = folder / "transcript.txt"
 
-    rt.rename_folder(folder, "Дейли: итоги")
-    renamed = tmp_path / "2026-10-21_Дейли итоги (0.10–1.35)"
+    rt.rename_folder(folder, "Летучка: итоги")
+    renamed = tmp_path / "2026-10-21_Летучка итоги (0.10–1.35)"
     assert not folder.exists() and rt.state.last_result == renamed / "transcript.txt"
     assert {n: (renamed / n).read_text(encoding="utf-8") for n in files} == files
 

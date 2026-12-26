@@ -110,7 +110,7 @@ class ProcessStateTest {
     fun folderIsFoundByTheRecordingId() {
         val root = tmp.root
         val first = File(root, "2026-10-21_14-35").apply { mkdirs() }
-        val second = File(root, "2026-10-21_Дейли").apply { mkdirs() }
+        val second = File(root, "2026-10-21_Летучка").apply { mkdirs() }
         File(root, "2026-10-20_10-00").mkdirs()
         File(first, "transcript.txt").writeText("mic: один")
         File(second, "transcript.txt").writeText("mic: два")
@@ -155,11 +155,11 @@ class ProcessStateTest {
         assertEquals("Планёрка", queued(failed, false, id = "id", since = SINCE).userTitle)
         assertEquals("Планёрка", queued(failed.copy(stage = ProcessStage.STOPPED), false, id = "id", since = SINCE).userTitle)
         // the processing window: the own title is whatever is left in it
-        val sheet = queued(failed, false, ReprocessOptions(lang = Lang.EN, title = "Дейли"), "id", SINCE)
-        assertEquals("Дейли" to null, sheet.userTitle to sheet.options!!.title)
+        val sheet = queued(failed, false, ReprocessOptions(lang = Lang.EN, title = "Летучка"), "id", SINCE)
+        assertEquals("Летучка" to null, sheet.userTitle to sheet.options!!.title)
         assertNull(queued(failed, false, ReprocessOptions(lang = Lang.EN), "id", SINCE).userTitle)
         assertNull(queued(failed, false, ReprocessOptions(autoName = true), "id", SINCE).userTitle)
-        assertEquals("Дейли", queued(null, false, ReprocessOptions(title = "Дейли"), "id", SINCE).userTitle)
+        assertEquals("Летучка", queued(null, false, ReprocessOptions(title = "Летучка"), "id", SINCE).userTitle)
     }
 
     @Test fun stoppedProcessingDropsItsOwnTitleAsOnTheDesktop() {

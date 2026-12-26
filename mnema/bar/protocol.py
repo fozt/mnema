@@ -101,6 +101,7 @@ class RecordingView(BaseModel):
     paused: bool = False
     sources: list[Source]
     buttons: list[Button]
+    section: SettingsField | None = None  # where the recording goes when it stops
     title: TitleField | None = None
 
 
@@ -121,7 +122,7 @@ class SummaryLine(BaseModel):
     """A line of summary.txt in the panel: a paragraph, a point (its time "7:40", if any) or a
     point under a point."""
 
-    kind: Literal["text", "point", "sub"]
+    kind: Literal["head", "text", "point", "sub"]
     text: str
     at: str = ""
 
@@ -138,9 +139,19 @@ class SpeakerRow(BaseModel):
     """A person of the opened recording: the key names them (ActionMsg with value)."""
 
     key: str
-    title: str  # "Валерий", "Speaker 3"
+    title: str  # "Антон", "Speaker 3"
     name: str = ""  # what the edited field starts with; empty: nobody named them
     sample: VoiceSample | None = None  # None: no audio, or a recording is being made
+
+
+class OverviewRow(BaseModel):
+    """The section's overview over its recordings: shown while the feed is limited to it."""
+
+    section: str
+    title: str
+    detail: str = ""  # "as of Dec 25, from 78 recordings"; without one, what it is
+    key: str  # opens it in the panel (RecordView)
+    busy: bool = False
 
 
 class RecordView(BaseModel):
@@ -150,7 +161,7 @@ class RecordView(BaseModel):
     id: str
     back: Button
     title: str
-    subtitle: str  # "Yesterday, 9:00 · 31 min · Grass"
+    subtitle: str  # "Yesterday, 9:00 · 31 min · Garden"
     rename_key: str | None = None
     title_value: str = ""  # what the edited field starts with
     lines: list[SummaryLine] = Field(default_factory=list)
@@ -230,6 +241,7 @@ class SettingsField(BaseModel):
     error: str = ""
     role: Role = Role.NORMAL
     choices: list[Choice] = Field(default_factory=list)
+    many: bool = False  # choice: several can be checked, the menu shows their marks
     tone: Tone = Tone.NONE  # status: the dot before value
     progress: float | None = None  # status: a bar under the value, 0..1; None — none
 
@@ -265,6 +277,7 @@ class PanelModel(BaseModel):
     cards: list[Card] = Field(default_factory=list)
     sections: list[str] = Field(default_factory=list)  # empty sections included
     titles: list[SectionTitles] = Field(default_factory=list)
+    overviews: list[OverviewRow] = Field(default_factory=list)
     view: RecordView | None = None  # a recording opened from the feed: over the feed
     cleanup: Button | None = None
     footer: list[Button] = Field(default_factory=list)
@@ -818,7 +831,7 @@ def _cards_sample() -> list[Card]:
     folder, rename = ("folder", "Открыть папку"), ("rename", "Переименовать…")
     trash = ("trash", "Удалить запись")
     gist = (
-        "Обсудили сроки задач спринта: договорились сначала закончить тесты, а "
+        "Обсудили сроки ремонта: договорились сначала закончить тесты, а "
         "рефакторинг перенести на следующую неделю."
     )
     return _renamed(
@@ -1041,8 +1054,8 @@ _TITLES = [
     SectionTitles(
         section="Работа",
         titles=[
-            TitleChoice(title="Дейли", count=42),
-            TitleChoice(title="ИИ созвон", count=3),
+            TitleChoice(title="Летучка", count=42),
+            TitleChoice(title="Планёрка", count=3),
             TitleChoice(title="Weekly team sync", count=1),
         ],
     ),
@@ -1060,7 +1073,7 @@ def _view() -> RecordView:
     """The first sample card opened in the panel: its summary by points."""
     a = "00000000-0000-4000-8000-000000000001"
     text = (
-        "Обсудили сроки задач спринта: договорились сначала закончить тесты.\n\n"
+        "Обсудили сроки ремонта: договорились сначала закончить тесты.\n\n"
         "- [0:00] Тесты\n  - Закончить до среды\n  - Покрыть экспорт\n"
         "- [7:40] Рефакторинг\n  - Перенести на следующую неделю\n"
     )
@@ -1085,7 +1098,7 @@ def _view() -> RecordView:
         lines=[
             SummaryLine(
                 kind="text",
-                text="Обсудили сроки задач спринта: договорились сначала закончить тесты.",
+                text="Обсудили сроки ремонта: договорились сначала закончить тесты.",
             ),
             SummaryLine(kind="point", text="Тесты", at="0:00"),
             SummaryLine(kind="sub", text="Закончить до среды"),
@@ -1114,6 +1127,18 @@ def _panel(**kw: Any) -> PanelModel:
         "hotkey": "ctrl+opt+R",
     }
     return PanelModel(**(base | kw))
+
+
+def _section_sample() -> SettingsField:
+    return SettingsField(
+        kind=FieldKind.CHOICE,
+        title="Раздел",
+        value="Работа",
+        choices=[
+            Choice(key="record_section:", title="Без раздела"),
+            Choice(key="record_section:Работа", title="Работа", checked=True),
+        ],
+    )
 
 
 def _recording(paused: bool) -> PanelModel:
@@ -1145,7 +1170,8 @@ def _recording(paused: bool) -> PanelModel:
             paused=paused,
             sources=_sources(recording=True, paused=paused),
             buttons=buttons,
-            title=_title("Дейли"),
+            section=_section_sample(),
+            title=_title("Летучка"),
         ),
     )
 
@@ -1235,21 +1261,12 @@ def _samples() -> dict[str, BaseModel]:
         sources=_sources(recording=False),
         title=_title(),
     )
-    section = SettingsField(
-        kind=FieldKind.CHOICE,
-        title="Раздел",
-        value="Работа",
-        choices=[
-            Choice(key="record_section:", title="Без раздела"),
-            Choice(key="record_section:Работа", title="Работа", checked=True),
-        ],
-    )
     return {
         "out-state-idle": StateMsg(
             panel=_panel(
                 screen="idle",
                 status=StatusItem(icon="idle"),
-                idle=idle.model_copy(update={"section": section}),
+                idle=idle.model_copy(update={"section": _section_sample()}),
                 sections=["Работа"],
                 cleanup=Button(
                     key="cleanup",
@@ -1319,7 +1336,7 @@ def _samples() -> dict[str, BaseModel]:
                 update={"cards": [*_processing_cards()[1:], *_cards_sample()]}
             )
         ),
-        "out-ask-title": AskMsg(id=1, ask=TitleAsk(value="Дейли")),
+        "out-ask-title": AskMsg(id=1, ask=TitleAsk(value="Летучка")),
         "out-ask-section": AskMsg(id=9, ask=new_section_ask()),
         "out-ask-confirm": AskMsg(
             id=2,
@@ -1362,8 +1379,8 @@ def _samples() -> dict[str, BaseModel]:
             id=4,
             ask=RangeAsk(
                 length=5560.8,
-                subtitle="Дейли · 27.09 · 1:32:40",
-                name="Дейли",
+                subtitle="Летучка · 27.09 · 1:32:40",
+                name="Летучка",
                 replace=True,
                 asr="parakeet",
                 asrs=[
@@ -1407,7 +1424,7 @@ def _samples() -> dict[str, BaseModel]:
                         label="Текст",
                         kind=FormFieldKind.TEXT,
                         placeholder="Меня зовут Аня, я тимлид.",
-                        value="Меня зовут Аня.\nТермины: Power BI, SQL.",
+                        value="Меня зовут Аня.\nТермины: Figma, SQL.",
                         shown_by="section",
                     ),
                     FormField(
@@ -1422,8 +1439,8 @@ def _samples() -> dict[str, BaseModel]:
         ),
         "out-notify": NotifyMsg(
             title="Запись обработана",
-            message="Дейли · 30.09",
-            open_key=f"open:{_HOME}/2026-09-30_Дейли/transcript.txt",
+            message="Летучка · 30.09",
+            open_key=f"open:{_HOME}/2026-09-30_Летучка/transcript.txt",
         ),
         "out-settings": SettingsMsg(tab="server"),
         "out-screen-start": ScreenMsg(op="start", path=f"{_HOME}/2026-09-30_10-05/screen.mov"),
@@ -1434,7 +1451,7 @@ def _samples() -> dict[str, BaseModel]:
         "out-screen-stop": ScreenMsg(op="stop"),
         "out-quit": QuitMsg(),
         "in-action": ActionMsg(key="start"),
-        "in-action-title": ActionMsg(key="record_title", value="Дейли"),
+        "in-action-title": ActionMsg(key="record_title", value="Летучка"),
         "in-form-submit": FormEventMsg(id=7, rev=3, op=FormOp.SUBMIT, values=_SUBMITTED),
         "in-form-force": FormEventMsg(id=7, rev=4, op=FormOp.FORCE, values=_SUBMITTED),
         "in-form-model": FormEventMsg(

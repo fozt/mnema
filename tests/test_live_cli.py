@@ -290,7 +290,7 @@ def test_cmd_live_auto_titles_when_no_output(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(
         claude,
         "title_ex",
-        lambda text, **k: ("Дейли про миграцию", "cloud", None),
+        lambda text, **k: ("Летучка про миграцию", "cloud", None),
     )
     done: dict = {}
     monkeypatch.setattr(commands, "done_panel", lambda p, d: done.update(path=p))
@@ -459,7 +459,7 @@ def test_retitle_renames_session_folder_keeping_contents(monkeypatch, tmp_path) 
     monkeypatch.setattr(
         claude,
         "title_ex",
-        lambda text, **k: ("Дейли про запись", "cloud", None),
+        lambda text, **k: ("Летучка про запись", "cloud", None),
     )
 
     base = tmp_path / "2026-07-02_10-10"
@@ -469,9 +469,9 @@ def test_retitle_renames_session_folder_keeping_contents(monkeypatch, tmp_path) 
     wav.write_bytes(b"x")
     wav2.write_bytes(b"y")
 
-    new_base, paths = _retitle(base, [wav, wav2], "привет, это дейли про запись.")
+    new_base, paths = _retitle(base, [wav, wav2], "привет, это летучка про запись.")
 
-    assert new_base.name == "2026-07-02_Дейли про запись" and new_base.is_dir()
+    assert new_base.name == "2026-07-02_Летучка про запись" and new_base.is_dir()
     assert paths == [new_base / "mic.wav", new_base / "system.wav"]  # names untouched
     assert all(p.exists() for p in paths)
     assert not base.exists()  # the old folder moved as a whole

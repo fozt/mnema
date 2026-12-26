@@ -153,7 +153,7 @@ class SectionMoveTest {
         val outside = File(tmp.root, "Чужая").apply { mkdirs() }
         Files.createSymbolicLink(File(root, "Ссылка").toPath(), outside.toPath())
 
-        for (name in listOf("Звонок", ".obsidian", "..", "Ссылка", "Работа/Дейли", "2026-10-23_10-15")) {
+        for (name in listOf("Звонок", ".obsidian", "..", "Ссылка", "Работа/Летучка", "2026-10-23_10-15")) {
             assertEquals(name, dir, moveToSection(root, dir, name, busy = emptySet()))
         }
 

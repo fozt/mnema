@@ -128,7 +128,7 @@ class RecordingsUiTest {
         startedAt: Long = at("2026-10-21T09:05:00"),
         state: ProcessingState = ProcessingState.Done,
         seconds: Double = 65.0,
-    ) = item(name = "2026-10-21_Дейли с командой", title = "Дейли с командой", startedAt = startedAt, seconds = seconds, state = state)
+    ) = item(name = "2026-10-21_Летучка с командой", title = "Летучка с командой", startedAt = startedAt, seconds = seconds, state = state)
 
     private fun detail(
         item: RecordingItem = item(),
@@ -274,7 +274,7 @@ class RecordingsUiTest {
         assertEquals("19 окт., 9:05", recordingTitle(unnamed("2026-10-19T09:05:00"), today, zone))
         assertEquals("31 дек. 2025, 23:59", recordingTitle(unnamed("2025-12-31T23:59:00"), today, zone))
         assertEquals("Сегодня, 0:00", recordingTitle(unnamed("2026-10-21T00:00:00"), today, zone))
-        assertEquals("Дейли с командой", recordingTitle(named(), today, zone))
+        assertEquals("Летучка с командой", recordingTitle(named(), today, zone))
     }
 
     @Test
@@ -416,7 +416,7 @@ class RecordingsUiTest {
         val cleared = failed.copy(item = named(state = ProcessingState.Failed("Сбой")), failedRun = ReprocessOptions(autoName = true, tracks = setOf("tape")))
         assertEquals(SheetStart(Lang.RU, AUTO_ASR, ""), sheetStart(cleared, defaults, retrying = true))
         assertEquals(SheetStart(Lang.RU, AUTO_ASR, ""), sheetStart(failed, defaults, retrying = false))
-        assertEquals(SheetStart(Lang.RU, AUTO_ASR, "Дейли с командой"),
+        assertEquals(SheetStart(Lang.RU, AUTO_ASR, "Летучка с командой"),
             sheetStart(failed.copy(item = named(state = ProcessingState.Failed("Сбой")), failedRun = null), defaults, retrying = true))
     }
 
@@ -574,11 +574,11 @@ class RecordingsUiTest {
 
         assertEquals(
             ReprocessOptions(Lang.EN, "whisper", null, 10.0, 95.0),
-            reprocessOptions(Lang.EN, "whisper", " Дейли ", "Дейли", part),
+            reprocessOptions(Lang.EN, "whisper", " Летучка ", "Летучка", part),
         )
         assertEquals(
             ReprocessOptions(Lang.RU, AUTO_ASR, "Ретро", null, null),
-            reprocessOptions(Lang.RU, AUTO_ASR, " Ретро ", "Дейли", PartChoice.Whole),
+            reprocessOptions(Lang.RU, AUTO_ASR, " Ретро ", "Летучка", PartChoice.Whole),
         )
         assertNull(reprocessOptions(Lang.AUTO, AUTO_ASR, "", "", PartChoice.Invalid("Конец раньше начала")))
         // an empty title means naming by the content, even if there was a title
@@ -588,7 +588,7 @@ class RecordingsUiTest {
         )
         assertEquals(
             ReprocessOptions(Lang.RU, "gigaam", null, 10.0, 95.0, autoName = true),
-            reprocessOptions(Lang.RU, "gigaam", "", "Дейли", part),
+            reprocessOptions(Lang.RU, "gigaam", "", "Летучка", part),
         )
     }
 
@@ -598,7 +598,7 @@ class RecordingsUiTest {
         assertEquals(setOf("mic"), mic)
         assertEquals(mic, selectedTracks(mic, "mic"))
         assertEquals(setOf("mic", "system"), selectedTracks(mic, "system"))
-        val options = reprocessOptions(Lang.RU, "node-asr-new", "Дейли", "Дейли", PartChoice.Part(10.0, 95.0), mic)!!
+        val options = reprocessOptions(Lang.RU, "node-asr-new", "Летучка", "Летучка", PartChoice.Part(10.0, 95.0), mic)!!
         assertEquals(mic, options.tracks)
         assertEquals("node-asr-new", options.asr)
         assertEquals(10.0, options.startS)
@@ -608,13 +608,13 @@ class RecordingsUiTest {
 
     @Test
     fun labelOutsideTheDayHeadingCarriesTheDay() {
-        val daily = item(name = "2026-10-20_Дейли", title = "Дейли", startedAt = at("2026-10-20T09:05:00"))
-        assertEquals("Дейли · Вчера", recordingLabel(daily, today, zone))
-        assertEquals("Дейли · 20 окт.", recordingLabel(daily, today, zone, relative = false))
+        val daily = item(name = "2026-10-20_Летучка", title = "Летучка", startedAt = at("2026-10-20T09:05:00"))
+        assertEquals("Летучка · Вчера", recordingLabel(daily, today, zone))
+        assertEquals("Летучка · 20 окт.", recordingLabel(daily, today, zone, relative = false))
         val part = item(startedAt = at("2026-10-21T14:35:00")).copy(partLabel = "0.10–1.35")
         assertEquals("Сегодня, 14:35 (0.10–1.35)", recordingLabel(part, today, zone))
         assertEquals("21 окт., 14:35 (0.10–1.35)", recordingLabel(part, today, zone, relative = false))
-        assertEquals("Дейли · 20 окт. 2026", recordingLabel(daily, today.plusYears(1), zone, relative = false))
+        assertEquals("Летучка · 20 окт. 2026", recordingLabel(daily, today.plusYears(1), zone, relative = false))
     }
 
     @Test
@@ -790,7 +790,7 @@ class RecordingsUiTest {
                 val model = RecordingsViewModel(store, zone, compute = Dispatchers.Unconfined)
                 backgroundScope.launch { model.groups.collect {} }
                 runCurrent()
-                val read = RecordingItem(File("2026-10-21_Дейли"), "Дейли", 0, 60.0, "", ProcessingState.Done, recordingNow = false)
+                val read = RecordingItem(File("2026-10-21_Летучка"), "Летучка", 0, 60.0, "", ProcessingState.Done, recordingNow = false)
                 items.value = listOf(read)
                 runCurrent()
                 assertEquals(listOf(read), model.groups.value!!.flatMap { it.items })
@@ -842,10 +842,10 @@ class RecordingsUiTest {
 
     @Test
     fun sheetTitleStartsFromTheRecordingOwnName() {
-        assertEquals("Дейли", currentTitle(detail(item = item(name = "2026-10-21_Дейли", title = "Дейли"))))
+        assertEquals("Летучка", currentTitle(detail(item = item(name = "2026-10-21_Летучка", title = "Летучка"))))
         assertEquals("", currentTitle(detail(item = item(name = "2026-10-21_14-35", title = "14:35"))))
         assertEquals("", currentTitle(detail(item = item(name = "2026-10-21_14-35 (0.10–1.35)", title = "14:35 (0.10–1.35)", timeTitle = true))))
-        assertEquals("Дейли", currentTitle(detail(item = item(name = "2026-10-21_Дейли (0.10–1.35)", title = "Дейли"))))
+        assertEquals("Летучка", currentTitle(detail(item = item(name = "2026-10-21_Летучка (0.10–1.35)", title = "Летучка"))))
         assertEquals("Планёрка", currentTitle(detail(item = item(name = "2026-10-21_14-35", title = "14:35", timeTitle = true).copy(pendingTitle = "Планёрка"))))
     }
 
@@ -969,10 +969,10 @@ class RecordingsUiTest {
     @Test
     fun numberedAndNamedSpeakersAreOthersWithTheirCaption() {
         assertTrue(isMine(DialogLine("mic", "да")))
-        for (speaker in listOf("mic 1", "system", "system 2", "Валерий", "")) assertFalse(speaker, isMine(DialogLine(speaker, "да")))
+        for (speaker in listOf("mic 1", "system", "system 2", "Антон", "")) assertFalse(speaker, isMine(DialogLine(speaker, "да")))
         assertEquals("Собеседник 2", speakerCaption("system 2"))
         assertEquals("Говорящий 1", speakerCaption("mic 1"))
-        assertEquals("Валерий", speakerCaption("Валерий"))
+        assertEquals("Антон", speakerCaption("Антон"))
         for (speaker in listOf("mic", "system", "")) assertNull(speaker, speakerCaption(speaker))
     }
 }

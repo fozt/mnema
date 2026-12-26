@@ -3,18 +3,18 @@
   "zone": "UTC",
   "cases": [
     {"folder": "2026-10-21_09-00", "meta": "2026-10-21T08:35:00+03:00", "start": "2026-10-21T09:00:00", "known": true},
-    {"folder": "2026-10-21_Дейли", "meta": "2026-10-21T08:35:00+03:00", "start": "2026-10-21T08:35:00", "known": true},
-    {"folder": "2026-10-20_Дейли", "meta": "2026-10-21T08:35:00+03:00", "start": "2026-10-20T08:35:00", "known": true},
-    {"folder": "Звонок маме", "meta": "2026-10-22T19:05:00+03:00", "start": "2026-10-22T19:05:00", "known": true},
-    {"folder": "Звонок маме", "meta": "вчера", "files": [{"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T10:00:00Z"}], "start": "2026-10-22T10:00:00", "known": true},
-    {"folder": "Звонок маме", "files": [{"name": "mic.wav", "size": 19200044, "mtime": "2026-10-22T19:15:00Z"}], "start": "2026-10-22T19:05:00", "known": true},
-    {"folder": "Звонок маме", "files": [{"name": "mic.wav", "size": 19200044, "mtime": "2026-10-22T19:15:00Z"}, {"name": "system.wav", "size": 9600044, "mtime": "2026-10-22T19:16:00Z"}, {"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T08:00:00Z"}], "start": "2026-10-22T19:05:00", "known": true},
-    {"folder": "2026-10-20_Дейли", "files": [{"name": "mic.wav", "size": 19200044, "mtime": "2026-10-21T08:45:00Z"}], "start": "2026-10-20T08:35:00", "known": true},
+    {"folder": "2026-10-21_Летучка", "meta": "2026-10-21T08:35:00+03:00", "start": "2026-10-21T08:35:00", "known": true},
+    {"folder": "2026-10-20_Летучка", "meta": "2026-10-21T08:35:00+03:00", "start": "2026-10-20T08:35:00", "known": true},
+    {"folder": "Звонок в сервис", "meta": "2026-10-22T19:05:00+03:00", "start": "2026-10-22T19:05:00", "known": true},
+    {"folder": "Звонок в сервис", "meta": "вчера", "files": [{"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T10:00:00Z"}], "start": "2026-10-22T10:00:00", "known": true},
+    {"folder": "Звонок в сервис", "files": [{"name": "mic.wav", "size": 19200044, "mtime": "2026-10-22T19:15:00Z"}], "start": "2026-10-22T19:05:00", "known": true},
+    {"folder": "Звонок в сервис", "files": [{"name": "mic.wav", "size": 19200044, "mtime": "2026-10-22T19:15:00Z"}, {"name": "system.wav", "size": 9600044, "mtime": "2026-10-22T19:16:00Z"}, {"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T08:00:00Z"}], "start": "2026-10-22T19:05:00", "known": true},
+    {"folder": "2026-10-20_Летучка", "files": [{"name": "mic.wav", "size": 19200044, "mtime": "2026-10-21T08:45:00Z"}], "start": "2026-10-20T08:35:00", "known": true},
     {"folder": "Созвон", "files": [{"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T10:00:00Z"}, {"name": "call.m4a", "size": 1000, "mtime": "2026-10-22T09:00:00Z"}, {"name": "notes.m4a", "size": 1000, "mtime": "2026-10-22T09:30:00Z"}], "start": "2026-10-22T09:00:00", "known": true},
     {"folder": "Голосовое", "files": [{"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T08:00:00Z"}, {"name": "old.wma", "size": 1000, "mtime": "2026-10-22T09:00:00Z"}], "start": "2026-10-22T09:00:00", "known": true},
     {"folder": "Заметка", "files": [{"name": ".DS_Store", "size": 10, "mtime": "2026-10-01T00:00:00Z"}, {"name": "summary.txt", "size": 10, "mtime": "2026-10-22T11:00:00Z"}, {"name": "transcript.txt", "size": 10, "mtime": "2026-10-22T10:00:00Z"}], "start": "2026-10-22T10:00:00", "known": true},
-    {"folder": "2026-10-21_Дейли", "start": "2026-10-21T00:00:00", "known": false, "stored": false},
-    {"folder": "Звонок маме", "known": false, "stored": false}
+    {"folder": "2026-10-21_Летучка", "start": "2026-10-21T00:00:00", "known": false, "stored": false},
+    {"folder": "Звонок в сервис", "known": false, "stored": false}
   ],
   "lengths": [
     {"size": 19200044, "seconds": 600.0},

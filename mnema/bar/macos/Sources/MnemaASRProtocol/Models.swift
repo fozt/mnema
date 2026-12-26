@@ -105,26 +105,27 @@ public enum Catalog {
 
     private static let nemotron3Sources = [
         RemoteFile(
-            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/analytics/coremldata.bin", 243,
-            "1ec46d7392b470ebfaac473123de9e5bc62630972b01349b929bf6e48e067c6c"),
+            "monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/analytics/coremldata.bin", 243,
+            "a71e06616a3ae7bddef06ce5dfc7fe523a286e489f63a8da2fc4f1e940d560a4"),
         RemoteFile(
-            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/coremldata.bin", 752,
-            "2c2c82efc948433cb47b60aceb4917182e2e00d1d79097b8898adfd615b0c5f8"),
+            "monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/coremldata.bin", 758,
+            "ebcca7245d8d774305752b9f2b79433ad1858f8a06df3b326e0ae6305d981d25"),
         RemoteFile(
-            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/model.mil", 503_842,
-            "8e2ffc4ce5edf86b8a1845e5229a219ca9e8cc0e03aa4a6e7317e81cb7da2da5"),
+            "monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/model.mil", 502_794,
+            "e7c029a46d9f327bec4c47fc34e5d32ee2cec9ce596950af0c403d05146b4ead"),
         RemoteFile(
-            "monolithic/v2/Nemotron3Diarizer_low.mlmodelc/weights/weight.bin", 198_617_472,
-            "88307e2c51d1877de59803299354f689e70cad7f8892a197764d5f3626089495"),
+            "monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/weights/weight.bin", 198_590_592,
+            "e8c90d2d0e16787a420de6805fd5b7a95c116fac0163208b5bc4d8a9ae459ca4"),
         RemoteFile("learnable_sil_emb.bin", 2048, "d4417b3c0eabdf7c47032fac2b5b5a7ee83d819a6ddda8fd8eaf74e2b5cc4ac7"),
     ]
 
-    /// Speaker turns, up to 8 people a track: the "low" preset (1.04 s chunks).
+    /// Speaker turns, up to 8 people a track: the "fast128" preset (10 s chunks). On a 28 min call it was
+    /// 20 times faster than "low" and kept similar voices apart better than "low" and "offline".
     public static let nemotron3 = ModelSpec(
         id: "nemotron3", title: "Nemotron-3", langs: [],
         repo: "FluidInference/nemotron-3-diarization-coreml", revision: "25a90f97f254428d4b30374b76af9c74fdee8327",
         folder: "nemotron-3-diarization",
-        files: ["monolithic/v2/Nemotron3Diarizer_low.mlmodelc", "learnable_sil_emb.bin"],
+        files: ["monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc", "learnable_sil_emb.bin"],
         bytes: nemotron3Sources.reduce(0) { $0 + $1.bytes }, sources: nemotron3Sources, parts: [])
 
     private static let wespeakerSources = [

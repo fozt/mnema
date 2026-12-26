@@ -51,7 +51,7 @@
           "size": 586325428,
           "installed": false
         },
-        {"id": "speakers", "title": "Nemotron-3 and WeSpeaker", "langs": [], "size": 214415910, "installed": false}
+        {"id": "speakers", "title": "Nemotron-3 and WeSpeaker", "langs": [], "size": 214387988, "installed": false}
       ]
     },
     "download": {"v": 1, "type": "result", "value": {"ok": true}},

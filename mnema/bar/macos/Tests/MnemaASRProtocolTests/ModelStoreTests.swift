@@ -90,7 +90,7 @@ func place(_ spec: ModelSpec, in store: ModelStore, revision: String? = nil, wei
     #expect(store.isInstalled(Catalog.speakers))
     #expect(store.list(macOS: 15).last == ModelInfo(
         id: "speakers", title: Catalog.speakers.title, langs: [], size: Catalog.speakers.size, installed: true))
-    let bundle = store.folder(Catalog.nemotron3).appendingPathComponent("monolithic/v2/Nemotron3Diarizer_low.mlmodelc")
+    let bundle = store.folder(Catalog.nemotron3).appendingPathComponent("monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc")
     try FileManager.default.removeItem(at: bundle.appendingPathComponent("coremldata.bin"))
     #expect(store.pending(Catalog.speakers) == [Catalog.nemotron3])
 }

@@ -560,7 +560,7 @@ def test_finalize_title_comes_with_translation_no_extra_call(monkeypatch, tmp_pa
     monkeypatch.setattr(
         setup_mod.claude,
         "translate_titled",
-        lambda text, **k: ("Перевод всего.", "Дейли про релиз"),
+        lambda text, **k: ("Перевод всего.", "Летучка про релиз"),
     )
     monkeypatch.setattr(setup_mod.claude, "translate", lambda *a, **k: "не должно")
     title_calls: list = []
@@ -581,7 +581,7 @@ def test_finalize_title_comes_with_translation_no_extra_call(monkeypatch, tmp_pa
     result, _full = finalize_live(prepared, tracks)
 
     assert title_calls == []  # no separate title call
-    assert result.transcript_txt.parent.name.endswith("_Дейли про релиз")
+    assert result.transcript_txt.parent.name.endswith("_Летучка про релиз")
 
 
 def test_finalize_progress_monotonic_across_phases(monkeypatch, tmp_path) -> None:
@@ -672,14 +672,14 @@ def test_finalize_retitle_updates_prepared_base(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     _fake_dispatch(monkeypatch)
     monkeypatch.setattr(
-        setup_mod.claude, "title_ex", lambda *a, **k: ("Дейли про релиз", "cloud", None)
+        setup_mod.claude, "title_ex", lambda *a, **k: ("Летучка про релиз", "cloud", None)
     )
 
     prepared = build_live(LiveConfig(), base=tmp_path / "live-x")
     _write_wav(prepared)
     result, _full = finalize_live(prepared, _live_tracks(), retitle=True)
 
-    assert result.transcript_txt.parent.name.endswith("_Дейли про релиз")
+    assert result.transcript_txt.parent.name.endswith("_Летучка про релиз")
     assert prepared.base == result.transcript_txt.parent  # the UI sees the current path
 
 

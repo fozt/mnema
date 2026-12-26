@@ -113,7 +113,7 @@ class SyncControllerTest {
                     trash = { error("unexpected trash") }, hasTrash = { false })
                 val sync = SyncController(root, File(tmp.root, "sync.json"), { connection }, { emptySet() }, { error("unexpected trash") },
                     changed = store::refresh, clientFactory = { LibraryClient(it, http) }, hasTrash = { false })
-                val ids = listOf("Встреча", "Работа/Дейли", "Звонок").map { library.add(it) }
+                val ids = listOf("Встреча", "Работа/Летучка", "Звонок").map { library.add(it) }
                 assertEquals(emptyList<String>(), sync.runOnce().errors)
                 assertEquals(3, store.items.value.size)
                 ids.forEach { library.records.remove(it) }

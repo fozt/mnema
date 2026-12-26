@@ -44,8 +44,8 @@ class _App:
 @pytest.fixture
 def library(monkeypatch, tmp_path) -> Path:
     root = tmp_path / "mnema"
-    (root / "Grass" / "2026-12-14_Дейли").mkdir(parents=True)
-    (root / "Grass" / "2026-12-14_Дейли" / "transcript.txt").write_text("[0:01] mic: Привет")
+    (root / "Garden" / "2026-12-14_Летучка").mkdir(parents=True)
+    (root / "Garden" / "2026-12-14_Летучка" / "transcript.txt").write_text("[0:01] mic: Привет")
     monkeypatch.setenv("MNEMA_LIVE_DIR", str(root))
     return root
 
@@ -63,7 +63,7 @@ def _texts(ask: FormAsk | None) -> dict[str, str]:
 
 def test_settings_have_one_row_however_many_sections(library, monkeypatch, tmp_path) -> None:
     for n in range(10):
-        (library / f"Раздел {n}" / "2026-12-14_Дейли").mkdir(parents=True)
+        (library / f"Раздел {n}" / "2026-12-14_Летучка").mkdir(parents=True)
     rt, _app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
     fields = settings_model(rt.prefs, rt.menu_env()).tabs[0].sections[1].fields
     rows = [(f.title, f.value) for f in fields if (f.key or "").startswith("summary_template")]
@@ -79,19 +79,19 @@ def test_one_window_edits_the_common_text_and_the_section(library, monkeypatch, 
     choice = ask.fields[0]
     assert [(c.key, c.title, c.checked) for c in choice.choices] == [
         ("text", "Все записи", True),
-        ("text:Grass", "Grass", False),
+        ("text:Garden", "Garden", False),
     ]
-    assert _texts(ask) == {"text": "Меня зовут Аня.\n", "text:Grass": ""}
+    assert _texts(ask) == {"text": "Меня зовут Аня.\n", "text:Garden": ""}
     assert {f.shown_by for f in ask.fields[1:]} == {choice.id}
 
     values = {
-        "section": "text:Grass",
+        "section": "text:Garden",
         "text": "Я Аня.",
-        "text:Grass": "  Термины: Power BI, SQL.  ",
+        "text:Garden": "  Термины: Figma, SQL.  ",
     }
     assert app.submit(values) is None  # saved, the window closes
-    record = library / "Grass" / "2026-12-14_Дейли"
-    assert summary_hint(record, library) == "Я Аня.\n\nТермины: Power BI, SQL."
+    record = library / "Garden" / "2026-12-14_Летучка"
+    assert summary_hint(record, library) == "Я Аня.\n\nТермины: Figma, SQL."
 
 
 def test_a_library_without_sections_has_just_the_text(monkeypatch, tmp_path) -> None:
@@ -106,13 +106,13 @@ def test_a_library_without_sections_has_just_the_text(monkeypatch, tmp_path) -> 
 
 
 def test_emptied_text_is_removed_and_the_others_stay(library, monkeypatch, tmp_path) -> None:
-    common, section = library / ".mnema-summary.md", library / "Grass" / ".mnema-summary.md"
+    common, section = library / ".mnema-summary.md", library / "Garden" / ".mnema-summary.md"
     common.write_text("Меня зовут Аня.\n")
     section.write_text("Термины: SQL.\n")
     rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
     rt.handle("summary_template")
     section.write_text("Термины: SQL, MR.\n")  # edited in a text editor meanwhile
-    assert app.submit({"text": "   ", "text:Grass": "Термины: SQL.\n"}) is None
+    assert app.submit({"text": "   ", "text:Garden": "Термины: SQL.\n"}) is None
     assert not common.exists()
     assert section.read_text() == "Термины: SQL, MR.\n"
 
@@ -120,9 +120,9 @@ def test_emptied_text_is_removed_and_the_others_stay(library, monkeypatch, tmp_p
 def test_too_long_text_keeps_the_window_and_the_files(library, monkeypatch, tmp_path) -> None:
     rt, app = _runtime(tmp_path, mac=True, monkeypatch=monkeypatch)
     rt.handle("summary_template")
-    typed = {"text": "Меня зовут Аня.", "text:Grass": "а" * 4001}
+    typed = {"text": "Меня зовут Аня.", "text:Garden": "а" * 4001}
     shown = app.submit(typed)
-    assert shown is not None and shown.error.startswith("Grass") and "4000" in shown.error
+    assert shown is not None and shown.error.startswith("Garden") and "4000" in shown.error
     assert _texts(shown) == typed  # what was typed stays
     assert not list(library.rglob(".mnema-summary.md"))
 

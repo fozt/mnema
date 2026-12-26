@@ -31,8 +31,8 @@ import org.junit.Test
 class NowPlayingModelTest {
     private val created = mutableListOf<FakePlayback>()
     private val model = NowPlayingModel { FakePlayback(it).also(created::add) }
-    private val a = PlayingRecording("a", File("a"), "a", "Дейли")
-    private val b = PlayingRecording("b", File("b"), "b", "Звонок маме")
+    private val a = PlayingRecording("a", File("a"), "a", "Летучка")
+    private val b = PlayingRecording("b", File("b"), "b", "Звонок в сервис")
     private fun tracks(dir: File) = listOf(File(dir, "mic.wav"), File(dir, "system.wav"))
     private fun card(recording: PlayingRecording, lengthMs: Long = 90_000) =
         CardPlayback(model, recording.key, recording, tracks(recording.dir), lengthMs)
@@ -113,13 +113,13 @@ class NowPlayingModelTest {
     @Test
     fun renamedFolderMovesTheSamePlayer() {
         card(a).toggle(true)
-        val renamed = a.copy(dir = File("2026-10-22_Дейли"), title = "Дейли с командой")
+        val renamed = a.copy(dir = File("2026-10-22_Летучка"), title = "Летучка с командой")
 
         model.update(renamed, tracks(renamed.dir))
 
         assertSame(created.single(), model.playing?.player)
         assertEquals(tracks(renamed.dir), created.single().files)
-        assertEquals("Дейли с командой", model.playing?.recording?.title)
+        assertEquals("Летучка с командой", model.playing?.recording?.title)
         assertTrue(created.single().playing)
     }
 
@@ -161,7 +161,7 @@ class NowPlayingModelTest {
         model.scrolledAway(mini)
 
         val shown = model.miniShown as MiniShown.OnCard
-        assertEquals("Дейли", shown.title)
+        assertEquals("Летучка", shown.title)
         assertFalse(shown.player.playing)
         shown.player.toggle(true)
         assertTrue(created.single().playing)

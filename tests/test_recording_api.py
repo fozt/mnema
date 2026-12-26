@@ -185,9 +185,9 @@ def test_name_taken_between_attempts_takes_the_next_free_one(tmp_path, monkeypat
     monkeypatch.setattr(rc, "_atomic_bytes", full_disk)
     with pytest.raises(OSError):
         process(base, node.client, "recording", params, _inputs(base, "recording"))
-    (tmp_path / "2026-10-23_Дейли").mkdir()
+    (tmp_path / "2026-10-23_Летучка").mkdir()
     out = process(base, node.client, "recording", params, _inputs(base, "recording"))
-    assert out.base.name == "2026-10-23_Дейли (2)" and meta.last(out.base).job == "j1"
+    assert out.base.name == "2026-10-23_Летучка (2)" and meta.last(out.base).job == "j1"
     assert len(node.keys) == 1
 
 

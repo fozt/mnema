@@ -318,6 +318,12 @@ final class Store {
         }
     }
 
+    /// The overview of the section the feed is limited to; not among search results.
+    var overview: OverviewRow? {
+        guard let section = shownSection, recordingQuery.isEmpty else { return nil }
+        return panel?.overviews.first { $0.section == section }
+    }
+
     /// Date and length; in the all-sections feed also the recording's section (panel.card_subtitle).
     func subtitle(_ card: Card) -> String {
         let section = shownSection == nil ? card.section : ""

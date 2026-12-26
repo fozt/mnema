@@ -507,7 +507,7 @@ def test_server_move_into_section_and_case_only_section_rename_reach_this_device
     """Another device moved a recording into a section, then changed the section's case
     ("projects" → "Projects"): on case-insensitive storage (APFS) the folder changes case too, the
     server is not rolled back."""
-    name = "2026-08-12_Дейли таблицы и графики"
+    name = "2026-08-12_Летучка таблицы и графики"
     _, id = synced(pair, name)
     library = pair.app.state.library
     library.move(id, f"projects/{name}", name)
@@ -530,15 +530,15 @@ def test_server_move_into_section_and_case_only_section_rename_reach_this_device
 
 
 def test_case_only_record_rename_on_server_renames_the_folder_here(pair):
-    _, id = synced(pair, "Работа/дейли")
+    _, id = synced(pair, "Работа/летучка")
     section = pair.app.state.library.root / "Работа"
-    (section / "дейли").rename(section / "Дейли")  # a Linux server: case matters
+    (section / "летучка").rename(section / "Летучка")  # a Linux server: case matters
     assert not run(pair).errors
-    assert _folders(pair.root / "Работа") == ["Дейли"]
+    assert _folders(pair.root / "Работа") == ["Летучка"]
     pair.transport.requests.clear()
     assert not run(pair).changed
     assert all(method == "GET" for method, _ in pair.transport.requests)
-    assert server_folder(pair, id).name == "Дейли"
+    assert server_folder(pair, id).name == "Летучка"
 
 
 def test_empty_section_renamed_on_server_only_by_case_stays_everywhere(pair):

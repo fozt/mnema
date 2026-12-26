@@ -26,7 +26,9 @@ from pydantic import BaseModel
 
 from ..config import library_root
 from ..i18n import _
+from ..live import overview
 from ..live.meta import META_FILE
+from ..live.persist import SUMMARY_TEMPLATE
 from . import range_pick  # its labels are read at use time, in the current language
 from .panel import panel_model
 from .protocol import (
@@ -290,6 +292,7 @@ class Engine:
         self._line = ""  # last state sent
         self._feed: tuple[Any, ...] | None = None  # what the feed depends on; a change rereads it
         self._library = LibraryView()
+        self._overviews: dict[str, overview.Overview | None] = {}
         self._cards: list[Any] = []  # the feed plus queued folders outside the library
         self._library_at = float("-inf")
         self._speakers: tuple[Any, Speakers] = (None, Speakers())  # of the opened recording
@@ -297,6 +300,16 @@ class Engine:
         self._env_at = float("-inf")
         self._env_rev = -1
         self._done = threading.Event()
+
+    def _opened_about(self) -> str:
+        """The user's own text of the section whose overview is opened."""
+        kind, _colon, section = (self.rt.state.viewing or "").partition(":")
+        if kind != "overview" or section not in self._overviews:
+            return ""
+        try:
+            return (self._root() / section / SUMMARY_TEMPLATE).read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeDecodeError):
+            return ""
 
     def _opened_speakers(self) -> Speakers:
         """The opened recording's speakers, read again only when its files or the library change."""
@@ -438,13 +451,18 @@ class Engine:
             self._library = library(
                 self._root(), exclude=rt.active_folder, connection=rt.sync_connection()
             )
-            self._cards = with_folders(self._library.cards, jobs)
+            self._cards = rt.shown(with_folders(self._library.cards, jobs))
+            self._overviews = {
+                name: overview.read(self._root() / name)
+                for name in sorted({c.section for c in self._cards if c.section and c.has_summary})
+            }
             self._library_at = now
         settings = settings_model(
             rt.prefs,
             self._env,
             hotkey_error=rt.hotkey_error,
             idle=rt.state.phase == Phase.IDLE,
+            sections=self._library.sections,
         )
         panel = panel_model(
             rt.state,
@@ -454,6 +472,8 @@ class Engine:
             settings,
             sections=self._library.sections,
             speakers=self._opened_speakers(),
+            overviews=self._overviews,
+            about=self._opened_about(),
         )
         line = encode(StateMsg(panel=panel))
         if line == self._line:

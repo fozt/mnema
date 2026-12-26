@@ -534,7 +534,9 @@ class TemplateFlow:
 
     checks = False
 
-    def __init__(self, root: Path, sections: Sequence[str] = ()) -> None:
+    def __init__(self, root: Path, sections: Sequence[str] = (), *, first: str = "") -> None:
+        """first — the section whose text the window opens on; empty: the common one."""
+        self._first = f"text:{first}" if first in sections else "text"
         self.closed = False
         self.saved = False
         # field id -> (name in the list, file)
@@ -553,7 +555,7 @@ class TemplateFlow:
         if several:
             message += " " + _("A section's text is added to the common one.")
             choices = [
-                Choice(key=id, title=name, checked=id == "text")
+                Choice(key=id, title=name, checked=id == self._first)
                 for id, (name, _path) in self._files.items()
             ]
             fields.append(
@@ -566,7 +568,7 @@ class TemplateFlow:
                     id=id,
                     label=_("Text"),
                     kind=FormFieldKind.TEXT,
-                    placeholder=_("My name is Anna, I am a team lead. Terms: Power BI, SQL, MR.")
+                    placeholder=_("My name is Anna, I am a team lead. Terms: Figma, SQL, MR.")
                     if common
                     else _("Names of colleagues and terms of the project"),
                     value=texts[id],

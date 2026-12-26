@@ -547,8 +547,8 @@ def test_upload_is_its_own_stage_and_does_not_fill_the_node_scale(tmp_path):
     ("own", "expected"),
     [
         ("Планёрка: итоги", "2026-10-23_Планёрка итоги"),
-        ("", "2026-10-23_Дейли"),
-        ("???", "2026-10-23_Дейли"),
+        ("", "2026-10-23_Летучка"),
+        ("???", "2026-10-23_Летучка"),
     ],
 )
 def test_own_title_set_while_the_node_works_names_the_folder(tmp_path, own, expected):
@@ -557,7 +557,7 @@ def test_own_title_set_while_the_node_works_names_the_folder(tmp_path, own, expe
     earlier one back."""
     from mnema.live.recording_client import begin, own_title, process, set_own_title
 
-    base = folder(tmp_path).rename(tmp_path / "2026-10-23_Дейли")
+    base = folder(tmp_path).rename(tmp_path / "2026-10-23_Летучка")
     begin(base)
     set_own_title(base, "Раньше")
     node = Node(result(folder="2026-10-23_Раньше"))  # the node used the requested title
@@ -597,8 +597,8 @@ def test_renamed_folder_no_longer_waits_for_its_own_title(tmp_path):
 
     base = folder(tmp_path)
     set_own_title(base, "Планёрка", create=True)
-    renamed = rename_session(base, "Дейли")
-    assert renamed.name == "2026-10-23_Дейли" and own_title(renamed) is None
+    renamed = rename_session(base, "Летучка")
+    assert renamed.name == "2026-10-23_Летучка" and own_title(renamed) is None
 
 
 def test_own_title_waits_without_marking_a_processed_recording_unfinished(tmp_path):

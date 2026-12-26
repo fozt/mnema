@@ -78,6 +78,7 @@ if TYPE_CHECKING:
     from ..connection import Connection
     from ..core import mac_helper
     from ..live.remarks import Remark
+    from .recordings import RecordingCard
 
 logger = logging.getLogger(__name__)
 
@@ -445,6 +446,7 @@ class BarRuntime:
         self._cancel = False
         self._tasks: list[_Task] = []  # the processing queue (state.jobs shows it)
         self._workers: set[threading.Thread] = set()  # one per started task
+        self._overview_again: set[str] = set()  # sections to update once more after this run
         self._assemblies = 0  # videos being assembled
         self._no_assembly = threading.Event()  # cleared while any video is being assembled
         self._screen_access = True  # the app reports whether macOS lets it record the screen
@@ -509,6 +511,15 @@ class BarRuntime:
         """Folders of the processing queue: running and waiting (a card even outside the
         library)."""
         return [job.folder for job in self.state.jobs]
+
+    def shown(self, cards: list[RecordingCard]) -> list[RecordingCard]:
+        """The list without the folder a part is being recognized in: until it is ready, its
+        full recording shows the progress, not two cards for one recording."""
+        ids = {job.folder.absolute(): job.id for job in self.state.jobs if job.running}
+        known = {c.id for c in cards}
+        return [
+            c for c in cards if (id := ids.get(c.path.absolute(), c.id)) == c.id or id not in known
+        ]
 
     def sync_connection(self) -> str | None:
         """The explicitly saved library server, independent of where processing runs."""
@@ -625,6 +636,13 @@ class BarRuntime:
                 from .. import node_settings
 
                 self._read_speakers_model()
+                model = self._speakers_model
+                if (
+                    self.prefs.speakers
+                    and model is not None
+                    and not (model.installed or model.error)
+                ):
+                    self._download_speakers_model()  # an update brought another model
                 if place == Recognition.CLOUD:
                     return cloud_models()
                 self._read_local_model()
@@ -1115,6 +1133,9 @@ class BarRuntime:
         if key.startswith("record:"):
             self._record_action(key, value)
             return
+        if key.startswith("overview:"):
+            self._overview_action(key)
+            return
         if key == "record_title":
             self.set_record_title(value or "")
             return
@@ -1215,7 +1236,8 @@ class BarRuntime:
             self.prefs.video_quality = next(
                 (q for q in VIDEO_QUALITIES if q == value), self.prefs.video_quality
             )
-        elif key.startswith("record_section:") and idle:
+        elif key.startswith("record_section:") and (idle or self.state.phase == Phase.RECORDING):
+            # while recording: this recording moves there when it stops (_run)
             name = key.removeprefix("record_section:")
             if name and name not in self.record_sections():
                 return  # the section is gone or is not a section: the choice stays
@@ -1226,6 +1248,8 @@ class BarRuntime:
             self.prefs.speakers = not self.prefs.speakers
             if self.prefs.speakers and self._processes_here():
                 self._download_speakers_model()
+        elif key.startswith("group_calls:") and idle:
+            self._pick_group_calls(key.removeprefix("group_calls:"))
         elif key == "speakers_model_download" and idle:
             self._download_speakers_model()
         elif key == "open_summary" and self.state.last_summary is not None:
@@ -1326,6 +1350,26 @@ class BarRuntime:
             self._thread = threading.Thread(target=self._run, daemon=True, name="mnema-bar-rec")
             self._thread.start()
         self._on_change()
+
+    def _pick_group_calls(self, choice: str) -> None:
+        """ "Group calls": every section, none, or the picked ones ("/<name>", the root is "/"):
+        the first pick leaves only it, the next ones add to it or take it away."""
+        if choice in ("all", "none"):
+            self.prefs.group_calls = None if choice == "all" else []
+            return
+        name = choice.removeprefix("/")
+        if name and name not in self.record_sections():
+            return
+        picked = self.prefs.group_calls or []
+        self.prefs.group_calls = (
+            [s for s in picked if s != name] if name in picked else sorted([*picked, name])
+        )
+
+    def _group_calls(self, folder: Path) -> bool:
+        """Whether a recording's section has calls with several people on the other side."""
+        picked = self.prefs.group_calls
+        root, parent = library_root().resolve(), folder.resolve().parent
+        return picked is None or ("" if parent == root else parent.name) in picked
 
     def record_sections(self) -> list[str]:
         """Library sections a new recording can go straight into."""
@@ -1956,11 +2000,81 @@ class BarRuntime:
         updates.append(self._platform.open_form(first, on_event))
         opened.set()
 
-    def _summary_template(self) -> None:
+    def _overview_action(self, key: str) -> None:
+        """ "overview:<action>:<section>": open it in the panel, write it anew, edit the section's
+        own text."""
+        _kind, action, section = key.split(":", 2)
+        if section not in self.record_sections():
+            return
+        if action == "view":
+            self.state.viewing = f"overview:{section}"
+            self._on_change()
+        elif action == "update":
+            self.update_overview(section, whole=True)
+        elif action == "edit":
+            self._summary_template(section)
+
+    def update_overview(self, section: str, *, whole: bool) -> None:
+        """Write a section's overview in the background: whole — from all its summaries,
+        otherwise only what came after it. One run per section: a request during it repeats it."""
+        with self._lock:
+            if self.state.overviews.get(section) == "":
+                self._overview_again.add(section)
+                return
+            self.state.overviews[section] = ""
+        self._on_change()
+
+        def ask(source: Path, params: dict, on: Any) -> str:
+            from ..dispatch import dispatch, op_runner
+
+            runner = op_runner("overview", None)
+            local = runner is None
+            return dispatch("overview", source, params, runner=runner, local=local, on=on)[
+                "markdown"
+            ]
+
+        def work() -> None:
+            from ..live import overview
+
+            error, anew = "", whole
+            while True:
+                try:
+                    folder = library_root() / section
+                    overview.refresh(folder, ask, whole=anew, lang=self.prefs.summary_lang)
+                    error = ""
+                except Exception as e:  # noqa: BLE001 - the reason on the overview's screen
+                    logger.warning("overview of %r not written", section, exc_info=True)
+                    error = _failure_text(
+                        e, _("Could not write the overview. See the Mnema log for details")
+                    )
+                with self._lock:
+                    again, anew = section in self._overview_again, False
+                    self._overview_again.discard(section)
+                    if not again:
+                        self.state.overviews.pop(section, None)
+                        if error:
+                            self.state.overviews[section] = error
+                        break
+            self.library_rev += 1
+            self._on_change()
+
+        threading.Thread(target=work, daemon=True, name="mnema-bar-overview").start()
+
+    def _overview_after(self, folder: Path) -> None:
+        """A recording got its summary: the overview of its section, if there is one, takes it."""
+        from ..live import overview
+
+        section = folder.parent
+        if section.parent.resolve() != library_root().resolve() or not self.prefs.summary:
+            return
+        if overview.read(section) is not None and (folder / FileName.SUMMARY).is_file():
+            self.update_overview(section.name, whole=False)
+
+    def _summary_template(self, section: str = "") -> None:
         """ "About me and terms": the Mac edits the texts of the library and its sections in one
         window; Linux opens the common file in the text editor, creating it first."""
         if _base.STANDALONE:
-            self._form(TemplateFlow(library_root(), self.record_sections()))
+            self._form(TemplateFlow(library_root(), self.record_sections(), first=section))
             return
         path = library_root() / SUMMARY_TEMPLATE
         try:
@@ -2146,6 +2260,10 @@ class BarRuntime:
     def summarize(self, folder: Path, *, record_id: str | None = None) -> None:
         """The card's "Summarize" goes to the queue: setup.summarize_folder where processing
         runs, remarks in the recording history, a notification about the result."""
+        self._summary_task(folder, record_id, None)
+
+    def _summary_task(self, folder: Path, record_id: str | None, part: _Part | None) -> None:
+        """A SUMMARIZE job; part — the recording is cut to it first (trim)."""
         with FILES_LOCK:
             if record_id is not None:
                 current = self._folder_of(record_id)
@@ -2159,7 +2277,7 @@ class BarRuntime:
             if self.quit_requested or not folder.is_dir():
                 return
             job = Job(id=self._identity(folder), folder=folder, kind=JobKind.SUMMARIZE)
-        self._enqueue(_Task(job))
+        self._enqueue(_Task(job, part=part))
 
     def _is_recording(self, folder: Path) -> bool:
         active = self.active_folder
@@ -2239,6 +2357,21 @@ class BarRuntime:
                 self._save_prefs()
             title = answer.title.strip()
             lang = answer.lang if answer.lang in dict(LANGS) and answer.lang != "auto" else None
+            same = lang is None and answer.asr in ("", req.asr)
+            if not whole and same and tracks in (None, [s.label for s in sources]):
+                from ..live.trim import can_trim
+
+                if can_trim(folder):  # the text is there: cut it, nothing to recognize again
+                    self.trim(
+                        folder,
+                        a,
+                        b,
+                        title=title if title != named else None,
+                        auto_name=not title,
+                        replace=replace,
+                        record_id=record_id,
+                    )
+                    return
             self.recover(
                 folder,
                 start=None if whole else a,
@@ -2253,6 +2386,23 @@ class BarRuntime:
             )
 
         self._platform.ask_range(req, got)
+
+    def trim(
+        self,
+        folder: Path,
+        start: float,
+        end: float,
+        *,
+        title: str | None = None,
+        auto_name: bool = False,
+        replace: bool = False,
+        record_id: str | None = None,
+    ) -> None:
+        """Cut a processed recording to start–end and write its summary anew, through the queue:
+        the transcript is cut by time, not recognized again (live/trim). replace — the full one
+        goes to the Trash and the recording gets shorter in place."""
+        part = _Part(start=start, end=end, title=title, auto_name=auto_name, replace=replace)
+        self._summary_task(folder, record_id, part)
 
     def recover(
         self,
@@ -2363,6 +2513,7 @@ class BarRuntime:
                 self._reread_local_model()  # the first recording may have downloaded it
         try:
             self._after(task, completed)
+            self._overview_after(task.job.folder)
         except Exception:  # noqa: BLE001
             logger.exception("after processing %s", task.job.folder)
 
@@ -2397,9 +2548,47 @@ class BarRuntime:
     def _run_task(self, task: _Task, folder: Path) -> Path | None:
         """A task takes the processing settings when it starts, not when it is queued."""
         if task.job.kind is JobKind.SUMMARIZE:
+            if task.part.end is not None:
+                cut = self._cut(task, folder)
+                if cut is None:
+                    return None
+                folder = cut
+                if not self.prefs.summary:  # no summary wanted: only the name is left to do
+                    task.late_title = task.part.title
+                    return folder
             self._summarize(task, folder)
             return None
         return self._process(task, folder)
+
+    def _cut(self, task: _Task, folder: Path) -> Path | None:
+        """The trimmed recording's folder, the job follows it; None — the recording stayed as it
+        was, the reason is in the menu."""
+        from ..live.recording_client import set_own_title
+        from ..live.trim import trim
+
+        job, part = task.job, task.part
+        assert part.end is not None
+        job.stage, job.progress = _("Trimming the recording…"), None
+        self._on_change()
+        try:
+            cut = trim(
+                folder,
+                part.start or 0.0,
+                part.end,
+                trash=self._platform.trash if part.replace else None,
+            )
+        except Exception as e:  # noqa: BLE001 - the error in the menu, the recording untouched
+            logger.exception("%s not trimmed", folder)
+            self.state.error = _failure_text(
+                e, _("Could not trim the recording. See the Mnema log for details")
+            )
+            return None
+        if cut != folder:  # a recording of its own: the summary is written on its card
+            job.id = self._identity(cut)
+            self._moved(task, cut)
+        if part.title and self.prefs.summary:
+            set_own_title(cut, part.title, create=True)
+        return cut
 
     def _after(self, task: _Task, completed: Path | None) -> None:
         """An own title given without a work file goes to the folder; after a recording — the
@@ -2438,6 +2627,7 @@ class BarRuntime:
                 folder,
                 connection,
                 lang=self.prefs.summary_lang,
+                retitle=True if task.part.auto_name else None,
                 on=on,
                 on_base=partial(self._moved, task),
             )
@@ -2487,6 +2677,7 @@ class BarRuntime:
                         # the settings as of the start of processing, not of recording
                         prepared.config = prepared.config.model_copy(
                             update=self._processing_settings(connection)
+                            | {"speakers_calls": self._group_calls(base)}
                         )
                         result, _full = finalize_on_node(
                             prepared,
@@ -2505,7 +2696,12 @@ class BarRuntime:
                     else:
                         asr = asr_at(task.asr or self.prefs.asr, self._place())
                         runner = connection.url if connection is not None else None
-                        update = {"lang": job.lang, "asr": asr, "runner": runner}
+                        update = {
+                            "lang": job.lang,
+                            "asr": asr,
+                            "runner": runner,
+                            "speakers_calls": self._group_calls(base),
+                        }
                         config = self._config().model_copy(update=update)
                         result, _full = recover_on_node(
                             base,
@@ -2822,6 +3018,23 @@ class BarRuntime:
             raise
         return prepared, _drop_unused_tracks(prepared, tracks)
 
+    def _into_section(self, prepared: Any) -> None:
+        """Another section was chosen while recording: the recording goes there before it is
+        processed, with that section's guidance and voices. A failure leaves it where it is."""
+        from .recordings import move_record
+
+        with FILES_LOCK:
+            section = self._record_section()
+            if prepared.base.parent.resolve() == (library_root() / section).resolve():
+                return
+            try:
+                new = move_record(library_root(), prepared.base, section)
+            except (MediaError, OSError):
+                logger.warning("%s not moved to %r", prepared.base, section, exc_info=True)
+                self.state.error = _("Could not move the recording. See the Mnema log for details")
+                return
+            self._active = prepared.base = new
+
     def _startup_notice(self, connection: Any) -> str:
         """No server, or it is unavailable: only the audio is saved, it can be processed later;
         a Mac processes itself."""
@@ -2867,6 +3080,7 @@ class BarRuntime:
                 from ..live.video import keep
 
                 keep(prepared.base, prepared.run)
+            self._into_section(prepared)
             if not self.quit_requested:  # quitting: the recording is saved, process it later
                 with FILES_LOCK:
                     job = Job(id=self._identity(prepared.base), folder=prepared.base)

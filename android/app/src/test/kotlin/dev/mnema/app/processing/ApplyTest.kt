@@ -28,7 +28,7 @@ import org.junit.rules.TemporaryFolder
 class ApplyTest {
     @get:Rule val tmp = TemporaryFolder()
     private val name = "2026-10-22_16-01"
-    private val target = "2026-10-22_Дейли"
+    private val target = "2026-10-22_Летучка"
     private fun recording() = tmp.newFolder(name).also {
         Meta.ensureRecording(it, "recording-id") { Meta.isoNow(1_790_000_000_000, TimeZone.getTimeZone("Europe/Moscow")) }
     }
@@ -146,7 +146,7 @@ class ApplyTest {
         val run = requireNotNull(Meta.lastRun(dir))
         assertEquals(JsonPrimitive("job-1"), run["job"])
         assertEquals(
-            listOf("Название «Дейли» не применено: Android не дал переименовать папку."),
+            listOf("Название «Летучка» не применено: Android не дал переименовать папку."),
             run.getValue("remarks").jsonArray.map { it.jsonPrimitive.content },
         )
         val note = run.getValue("notes").jsonArray.single().jsonObject

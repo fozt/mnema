@@ -98,9 +98,9 @@ def test_recording_job_tells_speakers_apart_only_when_asked() -> None:
     job = {"started": "2026-12-18T10:00:00+03:00", "name": "2026-12-18_10-00"}
     old = ops.parsed(spec, job)
     assert isinstance(old, ops.RecordingParams) and old.speakers is False and old.voices == []
-    voice = {"label": "system 2", "name": "Валерий", "source": "llm", "voice": "AAA=", "model": "m"}
+    voice = {"label": "system 2", "name": "Антон", "source": "llm", "voice": "AAA=", "model": "m"}
     asked = ops.parsed(spec, {**job, "speakers": True, "voices": [voice]})
     assert isinstance(asked, ops.RecordingParams) and asked.speakers is True
-    assert [v.name for v in asked.voices] == ["Валерий"]
+    assert [v.name for v in asked.voices] == ["Антон"]
     with pytest.raises(ops.Refused):
         ops.parsed(spec, {**job, "voices": [{"name": "без метки"}]})

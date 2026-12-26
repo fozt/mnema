@@ -3,11 +3,11 @@ import CoreML
 import Foundation
 import MnemaASRProtocol
 
-/// Who speaks when: FluidAudio's Nemotron-3, the "low" preset, on a whole track.
+/// Who speaks when: FluidAudio's Nemotron-3, the "fast128" preset, on a whole track.
 struct Diarizer {
     /// The preset's bundle sits in the repository's monolithic/v2, learnable_sil_emb.bin at its root.
     static let config: Nemotron3Config = {
-        var config = Nemotron3Config.low
+        var config = Nemotron3Config.fast128
         config.modelFileName = "\(config.hubSubdirectory)/\(config.modelFileName)"
         return config
     }()

@@ -135,7 +135,7 @@ def _litellm(monkeypatch, answer) -> list[dict]:
     return calls
 
 
-_SUMMARY_JSON = '{"title": "Дейли", "about": "Дейли команды.", "summary": ["Решили."]}'
+_SUMMARY_JSON = '{"title": "Летучка", "about": "Летучка команды.", "summary": ["Решили."]}'
 
 
 def test_model_from_env_file_answers_with_its_own_key(monkeypatch) -> None:
@@ -145,7 +145,7 @@ def test_model_from_env_file_answers_with_its_own_key(monkeypatch) -> None:
     monkeypatch.setenv("GEMINI_API_KEY", "AIza-чужой")
     calls = _litellm(monkeypatch, lambda kw: _SUMMARY_JSON)
     s = claude.title_summary_ex("mic: обсудили релиз")
-    assert (s.title, s.engine, s.note) == ("Дейли", "cloud", None)
+    assert (s.title, s.engine, s.note) == ("Летучка", "cloud", None)
     [call] = calls
     assert (call["model"], call["api_key"]) == ("gemini/gemini-flash-latest", GEMINI_KEY)
     assert "MNEMA_MODEL" not in os.environ
@@ -171,7 +171,7 @@ def test_daily_limit_leaves_no_summary_and_no_other_model(monkeypatch) -> None:
     assert len(calls) == 2  # an earlier refusal does not block the call
 
     calls = _litellm(monkeypatch, lambda kw: _SUMMARY_JSON)
-    assert claude.title_summary_ex("mic: обсудили релиз").title == "Дейли"
+    assert claude.title_summary_ex("mic: обсудили релиз").title == "Летучка"
 
 
 def test_rate_limit_retries_then_gives_up_on_the_same_model(monkeypatch) -> None:
@@ -483,8 +483,8 @@ def test_title_summary_parses_model_shapes() -> None:
         return r.title, r.about, r.points
 
     assert parsed(
-        '```json\n{"title": "Дейли", "about": "Дейли команды.", "summary": ["А", "Б"]}\n```'
-    ) == ("Дейли", "Дейли команды.", ["А", "Б"])
+        '```json\n{"title": "Летучка", "about": "Летучка команды.", "summary": ["А", "Б"]}\n```'
+    ) == ("Летучка", "Летучка команды.", ["А", "Б"])
     assert parsed(
         '{"title": "Разговор", "summary": [{"topic": "Планы", "point": "Встреча в 11"}]}'
     ) == ("Разговор", "", ["Планы: Встреча в 11"])
@@ -586,7 +586,7 @@ def test_summary_in_parts_reports_progress_in_english(monkeypatch) -> None:
         with pytest.raises(MediaError) as no_model:
             _env_file(monkeypatch)
             claude.translate("mic: hello")
-    assert summary.title == "Дейли"
+    assert summary.title == "Летучка"
     assert "The model is busy, retrying in 5 s…" in seen
     assert any(m.startswith("Summarizing part 1 of ") for m in seen)
     assert "Writing the summary and title…" in seen

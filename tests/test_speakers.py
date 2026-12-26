@@ -31,13 +31,13 @@ def test_label_and_parse() -> None:
     assert parse_label("system 2") == ("system", 2)
     assert parse_label("mic") == ("mic", None)
     assert parse_label("system") == ("system", None)
-    assert parse_label("Валерий") is None
+    assert parse_label("Антон") is None
     assert parse_label(None) is None
     assert parse_label("system 9") is None
 
 
 def test_named() -> None:
-    assert named("system 2", {"system 2": "Валерий"}) == "Валерий"
+    assert named("system 2", {"system 2": "Антон"}) == "Антон"
     assert named("system 2", {}) == "system 2"
     assert named("system 2", {"system 2": ME}) == "mic"
     assert named(None, {}) is None

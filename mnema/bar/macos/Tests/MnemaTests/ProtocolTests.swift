@@ -32,7 +32,7 @@ func fixture(_ name: String) throws -> Data {
     #expect(panel.cards.allSatisfy { $0.openKey?.hasSuffix(":view") == true })  // a click opens the summary
     #expect(panel.cards[0].renameKey == panel.cards[0].menu.first { $0.title == "Переименовать…" }?.key)
     #expect(panel.idle?.title?.placeholder == "Придумает модель")
-    #expect(panel.titles.first?.titles.first == TitleChoice(title: "Дейли", count: 42))
+    #expect(panel.titles.first?.titles.first == TitleChoice(title: "Летучка", count: 42))
     #expect(panel.cards[0].menu.prefix(3).map(\.title) == ["Открыть пересказ", "Открыть расшифровку", "Открыть папку"])
     #expect(panel.cards[0].menu.filter(\.divider).map(\.title) == ["Переименовать…", "Удалить звук"])
     #expect(panel.cards[0].menu.suffix(3).map(\.role) == [.destructive, .destructive, .destructive])
@@ -303,7 +303,7 @@ func fixture(_ name: String) throws -> Data {
     }
     let form = LiveForm(id: 9, ask: ask)
     #expect(form.shownFields.map(\.id) == ["section", "text"])
-    #expect(form.values["text"] == "Меня зовут Аня.\nТермины: Power BI, SQL.")
+    #expect(form.values["text"] == "Меня зовут Аня.\nТермины: Figma, SQL.")
     form.values["text"] = "Меня зовут Аня."
     form.values["section"] = "text:Работа"
     #expect(form.shownFields.map(\.id) == ["section", "text:Работа"])
@@ -454,7 +454,7 @@ func connectionForm() throws -> FormAsk {
     let submitted = ["connection": "http://srv:8000#invite=test-invite"]
     let cases: [(Incoming, String)] = [
         (.action(key: "start"), "in-action"),
-        (.action(key: "record_title", value: "Дейли"), "in-action-title"),
+        (.action(key: "record_title", value: "Летучка"), "in-action-title"),
         (.formEvent(id: 7, rev: 3, op: "submit", values: submitted), "in-form-submit"),
         (.formEvent(id: 7, rev: 4, op: "force", values: submitted), "in-form-force"),
         (.answer(id: 2, value: .null), "in-answer-cancel"),
@@ -635,12 +635,12 @@ private func placeholders(_ text: String) -> [String] {
 /// the typed text once something is typed; the title already typed is not offered again.
 @Test func titleSuggestionsFollowTheTypedText() {
     let titles = [
-        TitleChoice(title: "Дейли", count: 42), TitleChoice(title: "ИИ созвон", count: 3),
-        TitleChoice(title: "Планирование", count: 1), TitleChoice(title: "Дейли с Гошей", count: 1),
+        TitleChoice(title: "Летучка", count: 42), TitleChoice(title: "Планёрка", count: 3),
+        TitleChoice(title: "Планирование", count: 1), TitleChoice(title: "Летучка с Леной", count: 1),
     ]
-    #expect(TitleSuggest.of(titles, typed: "  ").map(\.title) == ["Дейли", "ИИ созвон"])
-    #expect(TitleSuggest.of(titles, typed: "дей").map(\.title) == ["Дейли", "Дейли с Гошей"])
-    #expect(TitleSuggest.of(titles, typed: "дейли").map(\.title) == ["Дейли с Гошей"])
+    #expect(TitleSuggest.of(titles, typed: "  ").map(\.title) == ["Летучка", "Планёрка"])
+    #expect(TitleSuggest.of(titles, typed: "лет").map(\.title) == ["Летучка", "Летучка с Леной"])
+    #expect(TitleSuggest.of(titles, typed: "летучка").map(\.title) == ["Летучка с Леной"])
     let many = (1...10).map { TitleChoice(title: "Созвон \($0)", count: 2) }
     #expect(TitleSuggest.of(many, typed: "").count == TitleSuggest.limit)
 }
@@ -661,20 +661,20 @@ private func placeholders(_ text: String) -> [String] {
     store.commitTitle(field)  // left without typing
     #expect(sent.isEmpty && !store.titleEditing)
     store.beginTitle(field)
-    store.titleDraft = " Дейли "
+    store.titleDraft = " Летучка "
     store.commitTitle(field)
-    #expect(sent == [.action(key: "record_title", value: "Дейли")])
-    #expect(store.shownTitle(field) == "Дейли")  // before the engine answers
-    panel.idle?.title?.value = "Дейли"
+    #expect(sent == [.action(key: "record_title", value: "Летучка")])
+    #expect(store.shownTitle(field) == "Летучка")  // before the engine answers
+    panel.idle?.title?.value = "Летучка"
     store.panel = panel
     let typed = try #require(store.panel?.idle?.title)
-    #expect(store.titlePending == nil && store.shownTitle(typed) == "Дейли")
+    #expect(store.titlePending == nil && store.shownTitle(typed) == "Летучка")
     store.beginTitle(typed)
     store.titleDraft = "Черновик"
     #expect(store.press(.escape) == .handled && store.titleDraft == nil && !store.titleEditing)
     store.commitTitle(typed)  // the field ends editing after Esc: nothing more is sent
-    store.pickTitle(typed, "ИИ созвон")
-    #expect(sent.last == .action(key: "record_title", value: "ИИ созвон") && sent.count == 2)
+    store.pickTitle(typed, "Планёрка")
+    #expect(sent.last == .action(key: "record_title", value: "Планёрка") && sent.count == 2)
     store.clearTitle(typed)
     #expect(sent.last == .action(key: "record_title", value: "") && store.shownTitle(typed) == "")
 }
@@ -687,11 +687,11 @@ private func placeholders(_ text: String) -> [String] {
     store.sink = { sent.append($0) }
     let key = "record:a:rename"
     func target(_ title: String) -> RenameTarget {
-        RenameTarget(id: "a", key: key, original: title, section: "Grass")
+        RenameTarget(id: "a", key: key, original: title, section: "Garden")
     }
-    store.beginRename(target("Дейли"))
+    store.beginRename(target("Летучка"))
     store.commitRename()
-    store.beginRename(target("Дейли"))
+    store.beginRename(target("Летучка"))
     store.renameDraft = "  "
     store.commitRename()
     #expect(sent.isEmpty && store.renaming == nil)
@@ -701,16 +701,16 @@ private func placeholders(_ text: String) -> [String] {
     store.renameDraft = "Планёрка"
     store.commitRename()
     store.beginRename(target("Планёрка"))
-    store.commitRename(title: "Дейли")
-    #expect(sent == [.action(key: key, value: "Планёрка"), .action(key: key, value: "Дейли")])
+    store.commitRename(title: "Летучка")
+    #expect(sent == [.action(key: key, value: "Планёрка"), .action(key: key, value: "Летучка")])
 
     // one title at a time: the panel's title field ends a rename, keeping what was typed
-    let field = TitleField(key: "record_title", value: "", placeholder: "", section: "Grass")
-    store.beginRename(target("Дейли"))
-    store.renameDraft = "Дейли с Гошей"
+    let field = TitleField(key: "record_title", value: "", placeholder: "", section: "Garden")
+    store.beginRename(target("Летучка"))
+    store.renameDraft = "Летучка с Леной"
     store.beginTitle(field)
     #expect(store.renaming == nil && store.titleEditing)
-    #expect(sent.last == .action(key: key, value: "Дейли с Гошей"))
+    #expect(sent.last == .action(key: key, value: "Летучка с Леной"))
 }
 
 /// The opened recording: its summary by points; Esc and letters do not reach the hidden feed,
@@ -746,12 +746,12 @@ private func placeholders(_ text: String) -> [String] {
     store.mousePressed = { true }
     store.afterRelease = { released.append($0) }
     store.beginTitle(field)
-    store.titleDraft = "дей"
+    store.titleDraft = "лет"
     store.endTitle(field)  // focus lost on the press
     #expect(store.titleEditing && sent.isEmpty)  // the list is still there
-    store.pickTitle(field, "Дейли")  // the button, on the release
+    store.pickTitle(field, "Летучка")  // the button, on the release
     released.forEach { $0() }
-    #expect(sent == [.action(key: "record_title", value: "Дейли")])
+    #expect(sent == [.action(key: "record_title", value: "Летучка")])
 }
 
 /// A speaker of the opened recording is named in place: known people are suggested even when met

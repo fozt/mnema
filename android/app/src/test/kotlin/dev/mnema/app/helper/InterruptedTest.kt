@@ -25,7 +25,7 @@ class InterruptedTest {
 
     @Test
     fun folderNameSurvivesEscaping() {
-        val name = "2026-10-22_Дейли \"план\" \\ 🎧‮\u0007 "
+        val name = "2026-10-22_Летучка \"план\" \\ 🎧‮\u0007 "
         val dir = leftBy {
             starting(1_761_046_500_000, 98_000_000)
             started(name)

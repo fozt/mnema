@@ -222,7 +222,7 @@ def test_linux_zenity_fallback_asks_sources(monkeypatch) -> None:
     platform = app_linux.LinuxPlatform()
     got: list = []
     req = RangeRequest(length=60.0, sources=[MIC, SYSTEM.model_copy(update={"on": False})])
-    fields = [(0, "0:00:00\n"), (0, "0:01:00\n"), (0, "Дейли\n")]
+    fields = [(0, "0:00:00\n"), (0, "0:01:00\n"), (0, "Летучка\n")]
     replies[:] = [(1, ""), *fields, (0, "mic\n")]
     platform.ask_range(req, got.append)
     assert got[-1].sources == ["mic"]

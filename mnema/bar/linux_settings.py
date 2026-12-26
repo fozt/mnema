@@ -196,6 +196,15 @@ class SettingsWindow:
         if field.kind == FieldKind.TOGGLE:
             control = Gtk.Switch(active=field.checked, valign=Gtk.Align.CENTER)
             control.connect("notify::active", lambda *_args: self._send(field.key, field.enabled))
+        elif field.kind == FieldKind.CHOICE and field.many:
+            control = Gtk.MenuButton(label=field.value)
+            menu = Gtk.Menu()
+            for choice in field.choices:
+                item = Gtk.CheckMenuItem(label=choice.title, active=choice.checked)
+                item.connect("toggled", lambda _item, key=choice.key: self._send(key))
+                menu.append(item)
+            menu.show_all()
+            control.set_popup(menu)
         elif field.kind == FieldKind.CHOICE:
             # Sensitivity is set per choice, not only for the whole list.
             choices = Gtk.ListStore(str, str, bool)

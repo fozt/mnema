@@ -170,7 +170,7 @@ def test_library_root_through_a_link_scans_fully_but_links_out_stay_blocked(tmp_
 def test_the_screen_video_stays_on_this_computer(tmp_path):
     """Sync carries only the texts and the history: the recording's video is neither sent nor
     blocks the recording; a folder holding only the screen video is a recording without texts."""
-    folder = recording(tmp_path, "Собеседование")
+    folder = recording(tmp_path, "Лекция")
     (folder / "video.mp4").write_bytes(b"video")
     lost = tmp_path / "Без текста"
     lost.mkdir()

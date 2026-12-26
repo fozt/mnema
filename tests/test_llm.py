@@ -105,14 +105,14 @@ def test_summary_names_tracks_me_and_others(monkeypatch) -> None:
     calls = _answers(
         monkeypatch,
         lambda kw: (
-            '{"other": "мама", "title": "Звонок маме", "about": "Договорились.", '
-            '"summary": ["Мама ждёт в пятницу."]}'
+            '{"other": "мастер", "title": "Звонок в сервис", "about": "Договорились.", '
+            '"summary": ["Мастер ждёт в пятницу."]}'
         ),
     )
     result = claude.title_summary_ex("mic: Мама, приеду в пятницу.\nsystem: Хорошо, буду ждать.")
     assert len(calls) == 1
     assert (result.title, result.about, result.points) == (
-        "Звонок маме", "Договорились.", ["Мама ждёт в пятницу."],
+        "Звонок в сервис", "Договорились.", ["Мастер ждёт в пятницу."],
     )  # fmt: skip
 
     calls.clear()
@@ -121,9 +121,9 @@ def test_summary_names_tracks_me_and_others(monkeypatch) -> None:
 
 
 def test_title_long_recording_includes_middle_and_end_in_one_request(monkeypatch) -> None:
-    calls = _answers(monkeypatch, lambda kw: "Дейли про релиз")
+    calls = _answers(monkeypatch, lambda kw: "Летучка про релиз")
     text = "Приветствие " + "а" * 5000 + "ОБСУЖДЕНИЕ РЕЛИЗА" + "б" * 5000 + "РЕШЕНИЕ В КОНЦЕ"
-    assert claude.title_ex(text)[0] == "Дейли про релиз"
+    assert claude.title_ex(text)[0] == "Летучка про релиз"
     assert len(calls) == 1
     sent = _user(calls[0])
     assert len(sent) <= 4000
@@ -156,10 +156,10 @@ def test_speaker_names_preserve_paragraph_times() -> None:
 
 
 def test_numbered_speakers_are_shown_apart_and_named_labels_stay() -> None:
-    text = "[0:01] mic: Привет\n\n[0:05] system 1: Да\n\n[0:09] system 2: Нет\n\nВалерий: Ок"
+    text = "[0:01] mic: Привет\n\n[0:05] system 1: Да\n\n[0:09] system 2: Нет\n\nАнтон: Ок"
     named, rule, back = claude._speakers(text)
     assert named == (
-        "[0:01] Я: Привет\n\n[0:05] Собеседник 1: Да\n\n[0:09] Собеседник 2: Нет\n\nВалерий: Ок"
+        "[0:01] Я: Привет\n\n[0:05] Собеседник 1: Да\n\n[0:09] Собеседник 2: Нет\n\nАнтон: Ок"
     )
     assert back == {"Собеседник 1": "system 1", "Собеседник 2": "system 2"}
     assert "разные люди" in rule
@@ -180,7 +180,7 @@ def test_numbered_mic_only_is_not_one_plain_track() -> None:
 def test_speakers_already_named_are_people_of_the_call() -> None:
     """Everybody is named: with my microphone the names are the others, not my track alone;
     without it nothing is mine. A colon in a text without speakers names nobody."""
-    talk = "[0:00] Сергей: Привет.\n\n[0:03] Даша: Да.\n\n[0:05] Сергей: Начнём.\n"
+    talk = "[0:00] Роман: Привет.\n\n[0:03] Лена: Да.\n\n[0:05] Роман: Начнём.\n"
     _text, rule, back = claude._speakers(talk + "\n[0:09] mic: Хорошо.\n")
     assert back == {} and "Метки-имена" in rule and "только моя дорожка" not in rule
     assert "Моей дорожки в записи нет" not in rule
@@ -194,12 +194,12 @@ def test_summary_names_numbered_speakers(monkeypatch) -> None:
     calls = _answers(
         monkeypatch,
         lambda kw: (
-            '{"speakers": {"Собеседник 2": "Валерий", "Собеседник 9": "Лишний", '
-            '"Собеседник 1": ""}, "title": "Дейли", "summary": ["Пункт."]}'
+            '{"speakers": {"Собеседник 2": "Антон", "Собеседник 9": "Лишний", '
+            '"Собеседник 1": ""}, "title": "Летучка", "summary": ["Пункт."]}'
         ),
     )
     result = claude.title_summary_ex("mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет")
-    assert result.speakers == {"system 2": "Валерий"}
+    assert result.speakers == {"system 2": "Антон"}
     assert '"speakers"' in _sys(calls[0]) and '"other"' not in _sys(calls[0])
 
 
@@ -271,18 +271,18 @@ def test_voice_names_are_a_hint_and_the_model_still_names_by_the_text(monkeypatc
         lambda kw: '{"speakers": {"Собеседник 1": "Иван"}, "title": "Т", "summary": ["П."]}',
     )
     result = claude.title_summary_ex(
-        "mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет", heard={"system 1": "Валерий"}
+        "mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет", heard={"system 1": "Антон"}
     )
     assert result.speakers == {"system 1": "Иван"}
     assert "Собеседник 1: Да" in _user(calls[0])
-    assert "«Собеседник 1» — Валерий" in _sys(calls[0])
+    assert "«Собеседник 1» — Антон" in _sys(calls[0])
     calls = _answers(monkeypatch, lambda kw: '{"title": "Т", "summary": ["П."]}')
     claude.title_summary_ex("mic: Привет\n\nsystem 1: Да\n\nsystem 2: Нет")
-    assert "Валерий" not in _sys(calls[0])
+    assert "Антон" not in _sys(calls[0])
 
 
 def test_summary_without_numbers_asks_other_not_speakers(monkeypatch) -> None:
-    calls = _answers(monkeypatch, lambda kw: '{"other": "мама", "title": "Т", "summary": ["П."]}')
+    calls = _answers(monkeypatch, lambda kw: '{"other": "мастер", "title": "Т", "summary": ["П."]}')
     result = claude.title_summary_ex("mic: Привет\nsystem: Да")
     assert result.speakers == {}
     assert '"other"' in _sys(calls[0]) and '"speakers"' not in _sys(calls[0])
@@ -329,7 +329,7 @@ def test_my_tasks_keep_promises_and_drop_reports(monkeypatch) -> None:
     ]
     _answers(
         monkeypatch,
-        lambda kw: '{"title": "Дейли", "about": "Статусы.", "mine": ' + json.dumps(mine) + "}",
+        lambda kw: '{"title": "Летучка", "about": "Статусы.", "mine": ' + json.dumps(mine) + "}",
     )
     result = claude.title_summary_ex("[0:10] mic: Привет\n\n[1:00] system: Да")
     assert result.blocks[0].points == mine[2:]
@@ -515,7 +515,7 @@ def test_translate_empty_returns_empty_without_api(monkeypatch) -> None:
     ("answer", "text", "title"),
     [
         # the title line is not part of the translation
-        ("НАЗВАНИЕ: Дейли про релиз\n\nПеревод текста.", "Перевод текста.", "Дейли про релиз"),
+        ("НАЗВАНИЕ: Летучка про релиз\n\nПеревод текста.", "Перевод текста.", "Летучка про релиз"),
         # no НАЗВАНИЕ line: the whole answer is the translation, title_ex makes the title
         ("Просто перевод.", "Просто перевод.", None),
     ],
@@ -825,38 +825,44 @@ _DETAILED = {
     "topics": [
         {
             "at": "[0:05]",
-            "topic": "Скролл таблиц",
-            "points": ["Сергей сделал скролл.", "Ваня проверит."],
+            "topic": "Доски для пола",
+            "points": ["Роман заказал доски.", "Ваня проверит."],
         },
         {"at": "83:13", "topic": "Поздняя тема", "points": ["Решили не трогать."]},
         {"at": "", "topic": "Без времени", "points": ["Пункт."]},
     ],
-    "mine": ["[0:40] Я проверю бэкенд.", "[9:59:59] Время, которого нет в разговоре."],
-    "agreed": ["[0:20] [0:21] Выкатить в пятницу."],
-    "open": [],
-    "about": "Команда сверила задачи перед ревью.",
-    "title": "Дейли перед ревью",
+    "mine": ["[0:40] Я проверю замеры.", "[9:59:59] Время, которого нет в разговоре."],
+    "blocks": [
+        {"title": "Договорились", "points": ["[0:20] [0:21] Выкатить в пятницу."]},
+        {"title": "Открытые вопросы", "points": []},
+        {"title": "", "points": ["Блок без названия."]},
+    ],
+    "about": "Команда сверила задачи перед отпуском.",
+    "title": "Летучка перед отпуском",
 }
 
 
 def test_detailed_summary_keeps_topics_with_details_and_the_blocks(monkeypatch) -> None:
     """Each topic keeps its time and its details under it; a time written without brackets,
-    repeated or past the end of the call is fixed or dropped; empty blocks are left out, and the
-    block headings follow the summary's language."""
+    repeated or past the end of the call is fixed or dropped; my tasks lead under a heading in
+    the summary's language, then the model's own blocks with its titles; empty or untitled
+    blocks are left out."""
     import json
 
     monkeypatch.setenv("MNEMA_MODEL", "deepseek/deepseek-chat")
     _answers(monkeypatch, lambda kw: json.dumps(_DETAILED, ensure_ascii=False))
-    text = "[0:05] mic: Скролл готов.\n\n[0:20] system: В пятницу.\n\n[1:23:13] mic: Не трогаем."
+    text = "[0:05] mic: Доски готовы.\n\n[0:20] system: В пятницу.\n\n[1:23:13] mic: Не трогаем."
     s = claude.title_summary_ex(text)
-    assert s.title == "Дейли перед ревью" and s.about == "Команда сверила задачи перед ревью."
+    assert (
+        s.title == "Летучка перед отпуском" and s.about == "Команда сверила задачи перед отпуском."
+    )
     assert s.points == [
-        "[0:05] Скролл таблиц\n  - Сергей сделал скролл.\n  - Ваня проверит.",
+        "[0:05] Доски для пола\n  - Роман заказал доски.\n  - Ваня проверит.",
         "[1:23:13] Поздняя тема\n  - Решили не трогать.",
         "Без времени\n  - Пункт.",
     ]
     assert [(b.title, b.points) for b in s.blocks] == [
-        ("Мои задачи и обещания", ["[0:40] Я проверю бэкенд.", "Время, которого нет в разговоре."]),
+        ("Мои задачи и обещания", ["[0:40] Я проверю замеры.", "Время, которого нет в разговоре."]),
         ("Договорились", ["[0:20] Выкатить в пятницу."]),
     ]
 
@@ -902,20 +908,22 @@ def test_a_broken_or_cut_off_answer_keeps_every_whole_topic_and_block(monkeypatc
     topics and blocks stay, the item cut mid-word goes."""
     monkeypatch.setenv("MNEMA_MODEL", "deepseek/deepseek-chat")
     broken = (
-        '{"kind": "созвон", "topics": [{"at": "[0:05]", "topic": "Скролл", "points": '
-        '["Сергей сделал\nскролл."]}], "agreed": ["[0:20] Выкатить в пятницу."], '
-        '"about": "Сверили задачи.", "title": "Дейли"}'
+        '{"kind": "созвон", "topics": [{"at": "[0:05]", "topic": "Доски", "points": '
+        '["Роман заказал\nдоски."]}], "blocks": [{"title": "Договорились", "points": '
+        '["[0:20] Выкатить в пятницу."]}], '
+        '"about": "Сверили задачи.", "title": "Летучка"}'
     )
     cut = (
-        '{"kind": "созвон", "agreed": ["[0:20] Выкатить в пятницу."], "topics": ['
-        '{"at": "[0:05]", "topic": "Скролл", "points": ["Сергей сделал скролл."]}, '
+        '{"kind": "созвон", "blocks": [{"title": "Договорились", "points": '
+        '["[0:20] Выкатить в пятницу."]}], "topics": ['
+        '{"at": "[0:05]", "topic": "Доски", "points": ["Роман заказал доски."]}, '
         '{"at": "[0:30]", "topic": "Отчёты", "points": ["Ваня начал отч'
     )
-    text = "[0:05] mic: Скролл готов.\n\n[0:30] system: Отчёты."
+    text = "[0:05] mic: Доски готовы.\n\n[0:30] system: Отчёты."
     for raw in (broken, cut):
         _answers(monkeypatch, lambda kw, raw=raw: raw)
         s = claude.title_summary_ex(text)
-        assert s.points[0].startswith("[0:05] Скролл\n  - Сергей сделал")
+        assert s.points[0].startswith("[0:05] Доски\n  - Роман заказал")
         assert [(b.title, b.points) for b in s.blocks] == [
             ("Договорились", ["[0:20] Выкатить в пятницу."])
         ]

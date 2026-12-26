@@ -84,7 +84,7 @@ class AudioCleanupTest {
 
     @Test fun onlyIdleProcessedRecordingsWhoseTextsTheSelectedServerConfirmedLoseTheirSound() = withServer { url, controller ->
         val done = withSound(processed("2026-10-21_10-00"), "mic.wav", "system.wav")
-        val inSection = withSound(processed("Работа/2026-10-20_Дейли"))
+        val inSection = withSound(processed("Работа/2026-10-20_Летучка"))
         val edited = withSound(processed("2026-10-21_11-00"))
         val processing = withSound(processed("2026-10-21_12-00"))
         val recorded = withSound(processed("2026-10-21_13-00"))
@@ -115,7 +115,7 @@ class AudioCleanupTest {
         assertTrue(plan.onServer)
         assertEquals(soundBytes(done) + soundBytes(inSection), plan.bytes)
         assertEquals(2, store.clearAudio(plan))
-        assertEquals(setOf("2026-10-21_10-00/mic.wav", "2026-10-21_10-00/system.wav", "Работа/2026-10-20_Дейли/mic.wav"), trashed.toSet())
+        assertEquals(setOf("2026-10-21_10-00/mic.wav", "2026-10-21_10-00/system.wav", "Работа/2026-10-20_Летучка/mic.wav"), trashed.toSet())
         for (dir in listOf(done, inSection)) {
             assertEquals(setOf("transcript.txt", "summary.txt", ".mnema-meta.json"), dir.list()!!.toSet())
         }

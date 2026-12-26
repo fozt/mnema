@@ -79,8 +79,8 @@ class NamingTest {
 
     @Test
     fun ownFolderAndALinkAreNotFreeTheSameWay() {
-        val own = tmp.newFolder("2026-10-21_Дейли")
-        assertEquals(own, freeName(File(tmp.root, "2026-10-21_Дейли"), own))
+        val own = tmp.newFolder("2026-10-21_Летучка")
+        assertEquals(own, freeName(File(tmp.root, "2026-10-21_Летучка"), own))
         val link = File(tmp.root, "2026-10-21_Планёрка")
         Files.createSymbolicLink(link.toPath(), own.toPath())
         assertEquals("2026-10-21_Планёрка (2)", freeName(link, own).name)

@@ -72,6 +72,7 @@ struct RecordingView: Codable, Hashable {
     var paused: Bool
     var sources: [Source]
     var buttons: [ButtonModel]
+    var section: SettingsField?  // where the recording goes when it stops
     var title: TitleField?
 }
 
@@ -88,9 +89,18 @@ struct SectionTitles: Codable, Hashable {
 }
 
 /// A summary.txt line: a paragraph, a point (its time, if any) or a point under a point.
+/// The section's overview over its recordings: shown while the feed is limited to it.
+struct OverviewRow: Codable, Hashable {
+    var section: String
+    var title: String
+    var detail: String
+    var key: String
+    var busy: Bool
+}
+
 struct SummaryLine: Codable, Hashable {
     enum Kind: String, Codable, Hashable {
-        case text, point, sub
+        case head, text, point, sub
     }
 
     var kind: Kind
@@ -200,6 +210,7 @@ struct SettingsField: Codable, Hashable, Identifiable {
     var error: String
     var role: Role
     var choices: [Choice]
+    var many: Bool  // choice: several can be checked, the menu shows their marks
     var tone: Tone
     var progress: Double?  // status: a bar under the value 0..1; nil: none
     var id: String { "\(kind.rawValue):\(key ?? title)" }
@@ -241,6 +252,7 @@ struct PanelModel: Codable, Hashable {
     var cards: [Card]
     var sections: [String]
     var titles: [SectionTitles]
+    var overviews: [OverviewRow]
     var view: RecordView?  // a recording opened from the feed, over it
     var cleanup: ButtonModel?
     var footer: [ButtonModel]

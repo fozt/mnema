@@ -216,11 +216,11 @@ def test_part_is_processed_in_its_own_folder(monkeypatch, tmp_path):
         NODE,
         start=30.0,
         end=90.0,
-        title="Дейли",
+        title="Летучка",
         on_base=seen.append,
     )
     part = base.with_name(f"{base.name} (0.00.30–0.01.30)")
-    named = base.with_name("2026-10-22_Дейли (0.00.30–0.01.30)")
+    named = base.with_name("2026-10-22_Летучка (0.00.30–0.01.30)")
     assert seen == [part, named, named] and result.base == named
     run = meta.last(named)
     assert run.part == {"start": 30.0, "end": 90.0} and run.tracks["mic"].seconds == 60.0
@@ -232,12 +232,12 @@ def test_part_keeps_the_manual_name_of_the_recording(monkeypatch, tmp_path):
 
     _asr(monkeypatch)
     _model(monkeypatch, lambda: _answer("Другое название"))
-    base = setup.rename_session(_recording(tmp_path, seconds=120), "Дейли: API-клиент")
+    base = setup.rename_session(_recording(tmp_path, seconds=120), "Летучка: API-клиент")
     result, _ = recording_client.recover_on_node(
         base, LiveConfig(lang="ru", mix_audio=False), NODE, start=30.0, end=90.0
     )
-    assert result.base.name == "2026-10-22_Дейли API-клиент (0.00.30–0.01.30)"
-    assert title_of(result.base) == "Дейли API-клиент (0.00.30–0.01.30)"
+    assert result.base.name == "2026-10-22_Летучка API-клиент (0.00.30–0.01.30)"
+    assert title_of(result.base) == "Летучка API-клиент (0.00.30–0.01.30)"
 
 
 def test_record_waiting_on_the_node_is_not_moved_to_a_section(monkeypatch, tmp_path):

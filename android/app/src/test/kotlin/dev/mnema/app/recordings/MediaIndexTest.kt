@@ -18,7 +18,7 @@ class MediaIndexTest {
 
     private fun section(): File = tmp.newFolder("projects").also { section ->
         File(section, "2026-10-27_Созвон").apply { mkdirs(); File(this, "summary.txt").writeText("суть") }
-        File(section, "2026-10-26_Дейли").apply { mkdirs(); File(this, "transcript.txt").writeText("текст") }
+        File(section, "2026-10-26_Летучка").apply { mkdirs(); File(this, "transcript.txt").writeText("текст") }
     }
 
     @Test

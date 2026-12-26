@@ -378,7 +378,7 @@ def check_key(
         raise MediaError(human_sentence(e)) from e
 
 
-# compared on real calls (2026-11-13): near the best detail at about a fiftieth of its price
+# compared on recordings (2026-11-13): near the best detail at about a fiftieth of its price
 _OPENROUTER_SUMMARY = "openai/gpt-6-luna"
 
 

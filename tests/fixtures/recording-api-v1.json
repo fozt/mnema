@@ -45,7 +45,7 @@
       "path": "uploads/5f60/transcript.txt",
       "params": {
         "started": "2026-10-22T16:01:07+03:00",
-        "name": "2026-10-22_Дейли",
+        "name": "2026-10-22_Летучка",
         "summary_lang": "ru",
         "past": {"kind": "process", "status": "ok", "remarks": ["Без названия"]}
       }
@@ -113,23 +113,23 @@
       "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Прежняя суть.\n"},
       "result": {
         "files": {"transcript.txt": "[0:00] mic: Новый текст.\n", "summary.txt": null},
-        "folder": "2026-10-23_Дейли",
+        "folder": "2026-10-23_Летучка",
         "run": {"kind": "process", "status": "ok"}
       },
-      "after": {"folder": "2026-10-23_Дейли", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n", "summary.txt": null}}
+      "after": {"folder": "2026-10-23_Летучка", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n", "summary.txt": null}}
     },
     {
       "case": "имя занято — следующее свободное",
       "op": "recording",
       "folder": "2026-10-23_12-30",
-      "taken": ["2026-10-23_Дейли", "2026-10-23_Дейли (2)"],
+      "taken": ["2026-10-23_Летучка", "2026-10-23_Летучка (2)"],
       "files": {},
       "result": {
         "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"},
-        "folder": "2026-10-23_Дейли",
+        "folder": "2026-10-23_Летучка",
         "run": {"kind": "process", "status": "ok"}
       },
-      "after": {"folder": "2026-10-23_Дейли (3)", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"}}
+      "after": {"folder": "2026-10-23_Летучка (3)", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"}}
     },
     {
       "case": "неверное имя не переименовывает, тексты применяются",
@@ -138,7 +138,7 @@
       "files": {},
       "result": {
         "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"},
-        "folder": "../2026-10-23_Дейли",
+        "folder": "../2026-10-23_Летучка",
         "run": {"kind": "process", "status": "ok"}
       },
       "after": {"folder": "2026-10-23_12-30", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"}}
@@ -150,7 +150,7 @@
       "files": {},
       "result": {
         "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"},
-        "folder": "2026-10-23_Дейли вторая строка",
+        "folder": "2026-10-23_Летучка вторая строка",
         "run": {"kind": "process", "status": "ok"}
       },
       "after": {"folder": "2026-10-23_12-30", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"}}
@@ -175,7 +175,7 @@
       "files": {},
       "result": {
         "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"},
-        "folder": "2026-10-23_Дейли",
+        "folder": "2026-10-23_Летучка",
         "run": {"kind": "process", "status": "ok"}
       },
       "after": {"folder": "Моя встреча", "files": {"transcript.txt": "[0:00] mic: Новый текст.\n"}}
@@ -195,14 +195,14 @@
     {
       "case": "сбой обработки оставляет прежние тексты и имя",
       "op": "recording",
-      "folder": "2026-10-23_Дейли",
+      "folder": "2026-10-23_Летучка",
       "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Прежняя суть.\n"},
       "result": {
         "files": {},
         "folder": null,
         "run": {"kind": "process", "status": "failed", "error": "Не удалось распознать запись на сервере"}
       },
-      "after": {"folder": "2026-10-23_Дейли", "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Прежняя суть.\n"}}
+      "after": {"folder": "2026-10-23_Летучка", "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Прежняя суть.\n"}}
     },
     {
       "case": "пересказ",
@@ -211,10 +211,10 @@
       "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Прежняя суть.\n"},
       "result": {
         "files": {"summary.txt": "Новая суть.\n"},
-        "folder": "2026-10-23_Дейли",
+        "folder": "2026-10-23_Летучка",
         "run": {"kind": "summary", "status": "ok"}
       },
-      "after": {"folder": "2026-10-23_Дейли", "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Новая суть.\n"}}
+      "after": {"folder": "2026-10-23_Летучка", "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n", "summary.txt": "Новая суть.\n"}}
     },
     {
       "case": "неизвестный файл — отказ до записи",
@@ -223,7 +223,7 @@
       "files": {"transcript.txt": "[0:00] mic: Прежний текст.\n"},
       "result": {
         "files": {"transcript.txt": "[0:00] mic: Новый текст.\n", "mic.wav": "не звук"},
-        "folder": "2026-10-23_Дейли",
+        "folder": "2026-10-23_Летучка",
         "run": {"kind": "process", "status": "ok"}
       },
       "refused": true

@@ -256,7 +256,7 @@ a folder named after the call, for example `2026-10-21_Release planning`:
 | File | What it is |
 |---|---|
 | `transcript.txt` | The transcript in paragraphs, each with its time and track: `[12:34] mic:` (you) or `system:` (the other side); with *Tell speakers apart*, `system 2:` or a name |
-| `summary.txt` | The gist in one or two sentences, the topics in order with their details and times, then *My tasks and promises*, *Agreed* and *Open questions* |
+| `summary.txt` | The gist in one or two sentences, the topics in order with their details and times, then *My tasks and promises* and lists the model picks for this very conversation: decisions, open questions, plans, purchases |
 | `recording.mp3` | Both tracks mixed together |
 | `mic.wav`, `system.wav` | The original tracks |
 | `video.mp4` | The screen with the sound (Mac, with *Screen* on) |
@@ -277,6 +277,11 @@ chosen language is told to cloud recognition and used for cleaning up the text a
 summary. *Process recording…* processes any recording folder again, all of it or a part, with
 its own title, language, recognition and tracks.
 
+**Forgot to stop?** Move the start or the end in the same window: the recording and its transcript
+are cut and only the summary is written anew. Speech is recognized again only when you also pick
+another language, engine or tracks. **Started in the wrong section?** Pick another one while
+recording: the recording goes there when it stops.
+
 **Summaries.** With *Write summaries* on, every recording with text gets a title and a summary,
 in the language set in *Summary language* (the conversation's by default). Without a model you
 still get the transcript. A recording with text and no summary (no model, the model failed or
@@ -292,13 +297,20 @@ the settings open the common file. For example:
 
 ```
 I'm Anna, a team lead. In work calls, note who took which task and by when.
-Terms: Power BI, SQL, Kubernetes, MR.
+Terms: Figma, SQL, Kubernetes, MR.
 ```
 
 By the name the model knows the tasks given to you ("Anna, take…"); by the terms it spells right
 the words recognition got wrong.
 
 The file is hidden, like every name starting with a dot; the phone does not send it.
+
+**Section overview** (on a Mac). Pick a section above the list of recordings and open *Overview*:
+Mnema puts together, from all the summaries of the section, who is who, what is current and what was
+closed lately. From then on every new recording updates it: what is done leaves the open list. New
+summaries are written with the overview at hand, so the model knows the names and matters from
+earlier conversations. Your own *About me and terms* outranks it. *Update* puts it together anew. The
+overview lies in the section folder, `~/mnema/<section>/overview.md`.
 
 ### Recognition
 
@@ -347,6 +359,10 @@ recording made with the microphone only, such as a call on the speaker without h
 `mic 1:`, `mic 2:`. A track with one person keeps its plain label. Up to 8 people per track are
 told apart; with more, two of them may come out as one.
 
+When a conversation is in one track, its voices are always told apart: nothing else can. A call with
+you on one track and the others on another is told apart in the sections picked in *Group calls*:
+one-on-one calls don't need it and are ready sooner without it.
+
 On a Mac that processes recordings itself (*On this Mac*, or any choice with no server
 connected), turning the setting on downloads the speaker model (214 MB), so a recording never
 waits for a download. If the model is missing, the recording is processed without it and its
@@ -355,7 +371,7 @@ the same setting; their recordings are processed by the server.
 
 **Names.** Where the call makes a name clear (someone is addressed by name and answers, or
 introduces themselves), the summary model puts the name in place of the number:
-`[5:55] Valery:`. Each speaker also gets a voiceprint, and a voice heard in earlier recordings of
+`[5:55] Anton:`. Each speaker also gets a voiceprint, and a voice heard in earlier recordings of
 the same section gets its name back by itself. Voices are matched within a section (a folder in
 `~/mnema`); recordings at the top of the library form their own group. Names by voice need the
 Mac or Linux app: phone recordings get numbers and the names from the summary. A speaker nobody

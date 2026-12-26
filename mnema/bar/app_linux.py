@@ -331,7 +331,7 @@ class TrayApp:
             self._library = LibraryWindow(self._settings_action)
         view = library(library_root(), exclude=rt.active_folder, connection=rt.sync_connection())
         # queued folders show even outside the library
-        cards = with_folders(view.cards, rt.job_folders())
+        cards = rt.shown(with_folders(view.cards, rt.job_folders()))
         env = rt.menu_env()
         settings = settings_model(
             rt.prefs,
@@ -348,7 +348,7 @@ class TrayApp:
 
     def _menu_items(self) -> list[MenuItem]:
         rt = self.runtime
-        sections = rt.record_sections() if rt.state.phase == Phase.IDLE else []
+        sections = rt.record_sections()
         items = menu(rt.state, rt.prefs, rt.menu_env(), sections=sections)
         index = next((i for i, item in enumerate(items) if item.key == "open_folder"), len(items))
         items.insert(index, MenuItem(key="library", title=_("Recordings")))
@@ -389,6 +389,7 @@ class TrayApp:
             rt.menu_env(),
             hotkey_error=rt.hotkey_error,
             idle=rt.state.phase == Phase.IDLE,
+            sections=rt.record_sections(),
         )
         if show:
             self._settings.show(model, tab=tab)

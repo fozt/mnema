@@ -32,7 +32,7 @@ from ..jobs import JobErrorKind
 from ..library.disk import migrate_summary
 from ..ops import recording_result
 from ..sync.scan import FILES_LOCK
-from . import meta, remarks
+from . import meta, overview, remarks
 from .models import LiveResult
 from .naming import (
     chosen_title,
@@ -527,6 +527,8 @@ def _params(base: Path, *, summary_lang: str | None) -> dict:
     # only when there is one: a server before templates refuses the unknown field
     if hint := summary_hint(base):
         params["summary_hint"] = hint
+    if told := overview.known(base, library_root()):
+        params["overview"] = told
     return params
 
 
@@ -720,6 +722,8 @@ def recover_on_node(
     }
     if config.speakers:  # only when there is one: an older server refuses the unknown field
         values["speakers"] = True
+        if not config.speakers_calls:
+            values["speakers_calls"] = False
         if known := section_voices(work, library_root())[-ops.VOICES_LIMIT :]:
             values["voices"] = [entry.model_dump(mode="json") for entry in known]
     if summary_at is not None:  # recognition only: the model steps are the server's

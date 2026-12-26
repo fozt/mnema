@@ -75,7 +75,7 @@
         "section": "Работа",
         "title": "Weekly team sync",
         "subtitle": "Сегодня, 9:15 · 14 мин",
-        "gist": "Обсудили сроки задач спринта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
+        "gist": "Обсудили сроки ремонта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
         "status": "",
         "warn": false,
         "remarks": [],
@@ -218,9 +218,9 @@
             "children": []
           }
         ],
-        "detail": "Обсудили сроки задач спринта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
+        "detail": "Обсудили сроки ремонта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
         "detail_warn": false,
-        "tooltip": "Обсудили сроки задач спринта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.\nЯзык: русский",
+        "tooltip": "Обсудили сроки ремонта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.\nЯзык: русский",
         "busy": false,
         "progress": null
       },
@@ -611,11 +611,11 @@
         "section": "Работа",
         "titles": [
           {
-            "title": "Дейли",
+            "title": "Летучка",
             "count": 42
           },
           {
-            "title": "ИИ созвон",
+            "title": "Планёрка",
             "count": 3
           },
           {
@@ -634,6 +634,7 @@
         ]
       }
     ],
+    "overviews": [],
     "view": {
       "id": "00000000-0000-4000-8000-000000000001",
       "back": {
@@ -654,7 +655,7 @@
       "lines": [
         {
           "kind": "text",
-          "text": "Обсудили сроки задач спринта: договорились сначала закончить тесты.",
+          "text": "Обсудили сроки ремонта: договорились сначала закончить тесты.",
           "at": ""
         },
         {
@@ -683,7 +684,7 @@
           "at": ""
         }
       ],
-      "text": "Обсудили сроки задач спринта: договорились сначала закончить тесты.\n\n- [0:00] Тесты\n  - Закончить до среды\n  - Покрыть экспорт\n- [7:40] Рефакторинг\n  - Перенести на следующую неделю",
+      "text": "Обсудили сроки ремонта: договорились сначала закончить тесты.\n\n- [0:00] Тесты\n  - Закончить до среды\n  - Покрыть экспорт\n- [7:40] Рефакторинг\n  - Перенести на следующую неделю",
       "copy_title": "Копировать",
       "speakers": [
         {
@@ -950,6 +951,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -965,6 +967,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -980,6 +983,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1010,6 +1014,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1052,6 +1057,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1096,6 +1102,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1111,6 +1118,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "ok",
                   "progress": null
                 },
@@ -1126,6 +1134,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1141,6 +1150,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1178,6 +1188,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1193,6 +1204,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1208,6 +1220,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1235,6 +1248,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "ok",
                   "progress": null
                 },
@@ -1250,6 +1264,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1265,6 +1280,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1280,6 +1296,7 @@
                   "error": "",
                   "role": "destructive",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1300,6 +1317,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1315,6 +1333,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1342,6 +1361,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1357,6 +1377,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1372,6 +1393,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1387,6 +1409,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1407,6 +1430,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "warn",
                   "progress": null
                 },
@@ -1422,6 +1446,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1437,6 +1462,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }

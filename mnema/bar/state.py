@@ -121,6 +121,9 @@ class BarPrefs(BaseModel):
     asr: str = "auto"  # the engine within the place: auto | parakeet | "provider/model"
     summary_lang: str | None = None  # None — the language of the conversation
     speakers: bool = False  # tell the speakers of one track apart (a number in the transcript)
+    # sections with several people on the other side of a call ("" is the root); None: all. A
+    # recording with a single speaking track is told apart in any section
+    group_calls: list[str] | None = None
     replace_original: bool = True  # processing a part moves the full recording to the Trash
     discreet: bool = False  # while recording, the menu bar looks idle
     autostart: bool = False  # mirrors the autostart file (the file on disk is the truth)
@@ -231,7 +234,9 @@ class BarState(BaseModel):
     # the user's title of the next recording (idle) or of the one being made; empty: the model
     # names it
     title: str = ""
-    viewing: str | None = None  # the id of the recording opened in the panel (its summary)
+    # opened in the panel: the id of a recording (its summary) or "overview:<section>"
+    viewing: str | None = None
+    overviews: dict[str, str] = Field(default_factory=dict)  # section → "" is written now | error
     sync_revision: int = 0  # UI only: revision of the selected connection
     sync_missing: list[str] = Field(default_factory=list)
     sync_other_library: int | None = None  # the server has another library: local recordings
@@ -518,6 +523,21 @@ def _discreet_item(prefs: BarPrefs, env: MenuEnv) -> MenuItem:
     return MenuItem(key="discreet", title=discreet_title(env.mac), checked=prefs.discreet)
 
 
+def _section_item(prefs: BarPrefs, sections: Sequence[str]) -> MenuItem:
+    """The section of a recording: the root and the library sections."""
+    chosen = record_section(prefs, sections)
+    choices = [
+        MenuItem(
+            key=f"record_section:{name}",
+            title=name or _(NO_SECTION),
+            checked=name == chosen,
+            radio=True,
+        )
+        for name in ("", *sections)
+    ]
+    return MenuItem(title=_("Section: {name}", name=chosen or _(NO_SECTION)), children=choices)
+
+
 def _move_last(folder: Path, sections: Sequence[str]) -> MenuItem:
     """The "Move to section" submenu of the last recording: the root, the sections, a new one."""
     from ..config import library_root
@@ -580,7 +600,8 @@ def _source_row(m: SourceMeter, *, paused: bool) -> str:
 def menu(
     state: BarState, prefs: BarPrefs, env: MenuEnv | None = None, *, sections: Sequence[str] = ()
 ) -> list[MenuItem]:
-    """The tray menu; sections — library sections to choose from when idle."""
+    """The tray menu; sections — library sections to choose from for the next recording or the
+    one under way."""
     env = env or MenuEnv()
     sep = MenuItem(separator=True)
     items: list[MenuItem] = []
@@ -592,6 +613,8 @@ def menu(
         for m in state.meters:  # a source row is a toggle: checked — being recorded
             row = _source_row(m, paused=state.paused)
             items.append(MenuItem(key=f"source:{m.label}", title=row, checked=not m.muted))
+        if sections:
+            items.append(_section_item(prefs, sections))
         if state.notice:
             items.append(MenuItem(title=f"⚠︎ {_sentence(state.notice)}", enabled=False))
         items.append(sep)
@@ -615,18 +638,7 @@ def menu(
     items.append(MenuItem(key="toggle_mic", title=source_name("mic"), checked=prefs.mic))
     items.append(MenuItem(key="toggle_system", title=source_name("system"), checked=prefs.system))
     if sections:
-        chosen = record_section(prefs, sections)
-        choices = [
-            MenuItem(
-                key=f"record_section:{name}",
-                title=name or _(NO_SECTION),
-                checked=name == chosen,
-                radio=True,
-            )
-            for name in ("", *sections)
-        ]
-        shown = chosen or _(NO_SECTION)
-        items.append(MenuItem(title=_("Section: {name}", name=shown), children=choices))
+        items.append(_section_item(prefs, sections))
     start = MenuItem(key="start", title=_("Start recording"), enabled=prefs.mic or prefs.system)
     items.append(start)
     items.append(sep)

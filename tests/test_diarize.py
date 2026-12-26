@@ -66,7 +66,7 @@ def _enc(v: np.ndarray) -> str:
     return base64.b64encode(v.astype("<f2").tobytes()).decode("ascii")
 
 
-VALERY, IVAN, PETR, OWNER = _vec(1, 0.1), _vec(0, 1), _vec(0, 0, 1), _vec(0, 0, 0, 1)
+ANTON, IVAN, PETR, OWNER = _vec(1, 0.1), _vec(0, 1), _vec(0, 0, 1), _vec(0, 0, 0, 1)
 
 
 class Mac:
@@ -84,7 +84,7 @@ class Mac:
             lambda p: MediaInfo(path=p, duration=12.0, size=1, audio_codec="pcm", video_codec=None),
         )
         monkeypatch.setattr(backends, "extract_audio", _copy)
-        self.prints(system=[VALERY, IVAN, PETR], mic=[OWNER])
+        self.prints(system=[ANTON, IVAN, PETR], mic=[OWNER])
         self.hear(system=SYSTEM_WORDS, mic=MIC_WORDS)
         self.turns(THREE)
 
@@ -133,7 +133,7 @@ def _model(monkeypatch, speakers: dict[str, str] | None = None) -> list[str]:
     import litellm
 
     seen: list[str] = []
-    answer = {"title": "Дейли", "about": "Обсудили задачи.", "summary": ["[0:00] Задачи"]}
+    answer = {"title": "Летучка", "about": "Обсудили задачи.", "summary": ["[0:00] Задачи"]}
     if speakers:
         answer = {"speakers": speakers, **answer}
 
@@ -168,9 +168,9 @@ def _known(folder: Path, *entries: SpeakerEntry) -> None:
     meta.append(folder, Run(status="ok", voices=list(entries)))
 
 
-def _process(folder: Path, *, speakers: bool = True):
+def _process(folder: Path, *, speakers: bool = True, calls: bool = True):
     result, _full = recording_client.recover_on_node(
-        folder, LiveConfig(mix_audio=False, speakers=speakers), None
+        folder, LiveConfig(mix_audio=False, speakers=speakers, speakers_calls=calls), None
     )
     run = meta.last(result.base)
     assert run is not None and run.status == "ok"
@@ -188,7 +188,7 @@ def test_one_voice_keeps_plain_labels(monkeypatch, tmp_path, mac) -> None:
     _known(
         tmp_path / "lib" / "B" / "2026-12-17_10-00",
         SpeakerEntry(
-            label="system 2", name="Валерий", source="llm", voice=_enc(VALERY),
+            label="system 2", name="Антон", source="llm", voice=_enc(ANTON),
             model=MAC_VOICE_MODEL,
         ),
     )  # fmt: skip
@@ -200,10 +200,28 @@ def test_one_voice_keeps_plain_labels(monkeypatch, tmp_path, mac) -> None:
     assert told == plain and _labels(told) == ["system", "system", "system", "mic"]
     assert run.tracks["system"].speakers == 1 and plain_run.tracks["system"].speakers is None
     assert [(e.label, e.name, e.source, e.voice) for e in run.voices] == [
-        ("system", "Валерий", "voice", _enc(VALERY)),
+        ("system", "Антон", "voice", _enc(ANTON)),
         ("mic", ME, "track", _enc(OWNER)),
     ]
     assert run.remarks == []
+
+
+def test_one_on_one_calls_are_told_apart_by_their_tracks(monkeypatch, tmp_path, mac) -> None:
+    """A section without group calls: when both sides speak, each has a track and the slow step is
+    skipped; when all the voices are in one track (the other is silent or is not there), they are
+    told apart all the same."""
+    _model(monkeypatch)
+    lib = tmp_path / "lib"
+    _r, run, told = _process(_recording(lib / "A" / NAME), calls=False)
+    assert "diarize" not in mac.helper.operations()
+    assert set(_labels(told)) == {"mic", "system"} and run.remarks == []
+    mac.hear(system=SYSTEM_WORDS)
+    _process(_recording(lib / "B" / NAME, silent=("mic",)), calls=False)
+    assert mac.helper.operations().count("diarize") == 1
+    mac.hear(mic=MIC_WORDS)
+    _process(_recording(lib / "C" / NAME, silent=("system",)), calls=False)
+    _process(_recording(lib / "D" / NAME, ("mic",)), calls=False)
+    assert mac.helper.operations().count("diarize") == 3
 
 
 def test_three_speakers_are_numbered_with_their_voiceprints(monkeypatch, tmp_path, mac) -> None:
@@ -212,7 +230,7 @@ def test_three_speakers_are_numbered_with_their_voiceprints(monkeypatch, tmp_pat
     seen = _model(monkeypatch)
     steps: list[str] = []
     result, _full = recording_client.recover_on_node(
-        _recording(tmp_path / "lib" / "Grass" / NAME),
+        _recording(tmp_path / "lib" / "Garden" / NAME),
         LiveConfig(mix_audio=False, speakers=True),
         None,
         on=lambda fraction, message: steps.append(message),
@@ -228,7 +246,7 @@ def test_three_speakers_are_numbered_with_their_voiceprints(monkeypatch, tmp_pat
         ("system 3", None, None, MAC_VOICE_MODEL),
         ("mic", ME, "track", MAC_VOICE_MODEL),
     ]
-    assert [e.voice for e in run.voices] == [_enc(v) for v in (VALERY, IVAN, PETR, OWNER)]
+    assert [e.voice for e in run.voices] == [_enc(v) for v in (ANTON, IVAN, PETR, OWNER)]
     system, mic = mac.asked
     assert system == ("system.wav", [[[0.0, 3.0]], [[3.1, 6.0]], [[6.1, 9.0]]])
     [[[start, end]]] = mic[1]  # the owner's one reply, as recognition timed it
@@ -254,16 +272,16 @@ def test_a_long_call_sends_about_two_minutes_of_each_voice(monkeypatch, tmp_path
 def test_voice_names_from_the_section_and_the_summary_names_the_rest(
     monkeypatch, tmp_path, mac
 ) -> None:
-    """Valery's voice is known in the section: his name is in the transcript; the summary sees
+    """Anton's voice is known in the section: his name is in the transcript; the summary sees
     him numbered with the voice's name as a hint, and its own name for him is kept apart as
     its vote. The summary model names another speaker: both names are in the file with their
     sources; a third stays numbered. A later "Summarize" changes neither."""
-    section = tmp_path / "lib" / "Grass"
+    section = tmp_path / "lib" / "Garden"
     _known(
         section / "2026-12-17_10-00",
         SpeakerEntry(
             label="system 2",
-            name="Валерий",
+            name="Антон",
             source="llm",
             voice=_enc(_vec(1, 0.12)),
             model=MAC_VOICE_MODEL,
@@ -276,16 +294,16 @@ def test_voice_names_from_the_section_and_the_summary_names_the_rest(
     )
     seen = _model(
         monkeypatch,
-        speakers={"Собеседник 1": "Валера", "Собеседник 2": "Иван", "Собеседник 3": "Валерий"},
+        speakers={"Собеседник 1": "Тоша", "Собеседник 2": "Иван", "Собеседник 3": "Антон"},
     )
     result, run, transcript = _process(_recording(section / NAME))
 
-    assert "Собеседник 1: Привет, коллеги." in seen[0] and "«Собеседник 1» — Валерий" in seen[0]
-    assert _labels(transcript) == ["Валерий", "Иван", "system 3", "mic"]
+    assert "Собеседник 1: Привет, коллеги." in seen[0] and "«Собеседник 1» — Антон" in seen[0]
+    assert _labels(transcript) == ["Антон", "Иван", "system 3", "mic"]
     assert [(e.label, e.name, e.source, e.llm_name) for e in run.voices] == [
-        ("system 1", "Валерий", "voice", "Валера"),
+        ("system 1", "Антон", "voice", "Тоша"),
         ("system 2", "Иван", "llm", None),
-        ("system 3", None, None, None),  # the name is Valery's already
+        ("system 3", None, None, None),  # the name is Anton's already
         ("mic", ME, "track", None),
     ]
 
@@ -340,7 +358,7 @@ def test_a_mac_with_a_server_learns_the_names_its_summary_gives(
     changes neither."""
     connection = _connected(monkeypatch, tmp_path, older=older)
     seen = _model(monkeypatch, speakers={"Собеседник 2": "Иван"})
-    result, _run, transcript = _process(_recording(tmp_path / "lib" / "Grass" / NAME))
+    result, _run, transcript = _process(_recording(tmp_path / "lib" / "Garden" / NAME))
 
     data = json.loads((result.base / meta.META_FILE).read_text(encoding="utf-8"))
     places = [(r.get("kind", "process"), r["settings"].get("server")) for r in data["runs"]]
@@ -377,24 +395,24 @@ def test_the_servers_summary_still_votes_on_a_speaker_the_voice_named(
     """A Mac with a server: the server's model sees the speaker the voice named as a number with
     the hint, as on this Mac, and its name for him is kept as its vote; the transcript keeps
     the voice's name."""
-    section = tmp_path / "lib" / "Grass"
+    section = tmp_path / "lib" / "Garden"
     _known(
         section / "2026-12-17_10-00",
         SpeakerEntry(
-            label="system 2", name="Валерий", source="llm", voice=_enc(VALERY),
+            label="system 2", name="Антон", source="llm", voice=_enc(ANTON),
             model=MAC_VOICE_MODEL,
         ),
     )  # fmt: skip
     _connected(monkeypatch, tmp_path)
-    seen = _model(monkeypatch, speakers={"Собеседник 1": "Валера", "Собеседник 2": "Иван"})
+    seen = _model(monkeypatch, speakers={"Собеседник 1": "Тоша", "Собеседник 2": "Иван"})
     result, _run, transcript = _process(_recording(section / NAME))
 
-    assert "Собеседник 1: Привет, коллеги." in seen[0] and "«Собеседник 1» — Валерий" in seen[0]
-    assert _labels(transcript) == ["Валерий", "Иван", "system 3", "mic"]
+    assert "Собеседник 1: Привет, коллеги." in seen[0] and "«Собеседник 1» — Антон" in seen[0]
+    assert _labels(transcript) == ["Антон", "Иван", "system 3", "mic"]
     data = json.loads((result.base / meta.META_FILE).read_text(encoding="utf-8"))
     [process] = [r for r in data["runs"] if r.get("kind", "process") == "process"]
     assert [(v["label"], v["name"], v["source"], v["llm_name"]) for v in process["voices"]] == [
-        ("system 1", "Валерий", "voice", "Валера"),
+        ("system 1", "Антон", "voice", "Тоша"),
         ("system 2", "Иван", "llm", None),
         ("system 3", None, None, None),
         ("mic", ME, "track", None),
@@ -480,7 +498,7 @@ def test_server_tells_speakers_apart_in_its_recognition_process(monkeypatch, tmp
             return {"text": "", "segments": segments, "language": "ru", "engine": "parakeet"}
         if operation == "diarize":
             return {"turns": THREE}
-        return {"voices": [_enc(v) for v in (VALERY, IVAN, PETR)][: len(payload["groups"])]}
+        return {"voices": [_enc(v) for v in (ANTON, IVAN, PETR)][: len(payload["groups"])]}
 
     monkeypatch.setattr(worker, "run", run)
     folder = _recording(tmp_path / "upload")

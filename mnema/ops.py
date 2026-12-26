@@ -191,6 +191,14 @@ class TranslateParams(BaseModel):
     to_lang: str = "ru"
 
 
+class OverviewParams(BaseModel):
+    model_config = _STRICT
+
+    previous: str | None = Field(default=None, max_length=20_000)  # the overview so far
+    hint: str | None = Field(default=None, max_length=8000)  # the user's own guidance
+    lang: str | None = None
+
+
 class CompressParams(BaseModel):
     model_config = _STRICT
 
@@ -248,6 +256,8 @@ class _RecordingBase(BaseModel):
     summary_lang: str | None = None
     # the user's summary template for this recording (the library's and its section's)
     summary_hint: str | None = Field(default=None, max_length=8000)
+    # what the section's overview already knows; a client sends it only when there is one
+    overview: str | None = Field(default=None, max_length=20_000)
 
     @field_validator("name")
     @classmethod
@@ -272,6 +282,7 @@ class _RecordingFinalization(_RecordingBase):
     summary: bool = True
     recording_error: str | None = Field(default=None, max_length=500)
     speakers: bool = False  # tell the speakers of one track apart; a client sends it only when on
+    speakers_calls: bool = True  # also when both sides speak; a client sends it only when off
 
     @field_validator("user_title")
     @classmethod
@@ -435,6 +446,21 @@ def _translate(p: Path, params: dict, on: Progress) -> dict:
         raise
     except Exception as exc:  # noqa: BLE001 - the model's refusal in the user's words
         raise MediaError(_("Translation failed: {reason}", reason=human_reason(exc))) from exc
+
+
+@op(
+    "overview",
+    params=OverviewParams,
+    input=InputKind.TEXT,
+    output=OutputKind.TEXT,
+    audio_only=True,
+    requires_model=True,
+)
+def _overview(p: Path, params: dict, on: Progress) -> dict:
+    try:
+        return {"markdown": _claude.overview(p.read_text(encoding="utf-8"), on=on, **params)}
+    except Exception as exc:  # noqa: BLE001 - the model's refusal in the user's words
+        raise MediaError(_("Overview not written: {reason}", reason=human_reason(exc))) from exc
 
 
 @op("compress", params=CompressParams, input=InputKind.MEDIA, output=OutputKind.FILE)

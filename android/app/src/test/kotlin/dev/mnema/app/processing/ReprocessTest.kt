@@ -196,7 +196,7 @@ class ReprocessTest {
 
     @Test
     fun folderWithoutATrackOrOutsideTheRootIsRefused() {
-        val textOnly = File(root, "2026-10-21_Дейли").apply { mkdirs() }
+        val textOnly = File(root, "2026-10-21_Летучка").apply { mkdirs() }
         File(textOnly, RecordingFolder.TRANSCRIPT).writeText("mic: да\n")
         val outside = File(tmp.root, "2026-10-21_14-35").apply { mkdirs() }
         WavFixture.write(File(outside, "mic.wav"), WavFixture.samples(1.0))
@@ -204,6 +204,6 @@ class ReprocessTest {
         assertNull(reprocessed(textOnly, root, ReprocessOptions()) { "x" })
         assertNull(reprocessed(outside, root, ReprocessOptions(startS = 0.2, endS = 0.5)) { "x" })
         assertNull(reprocessed(recording(), root, ReprocessOptions(startS = 120.0)) { "x" })
-        assertEquals(setOf("2026-10-21_Дейли", "2026-10-21_14-35"), root.list()!!.toSet())
+        assertEquals(setOf("2026-10-21_Летучка", "2026-10-21_14-35"), root.list()!!.toSet())
     }
 }

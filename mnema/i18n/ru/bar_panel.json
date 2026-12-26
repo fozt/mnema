@@ -1,5 +1,12 @@
 {
   "Automatic": "Автоматически",
+  "Overview": "Сводка",
+  "Overview: {section}": "Сводка: {section}",
+  "Updating the overview…": "Обновляю сводку…",
+  "What is current across all the recordings": "Что сейчас актуально по всем записям",
+  "as of {date}, from {count}": "на {date}, из {count}",
+  "Mnema puts together what is current from the summaries and keeps it up to date": "Mnema соберёт из пересказов, что сейчас актуально, и будет обновлять после каждой записи",
+  "Put together": "Собрать",
   "Choose server…": "Выбрать сервер…",
   "Close": "Закрыть",
   "Connect…": "Подключить…",

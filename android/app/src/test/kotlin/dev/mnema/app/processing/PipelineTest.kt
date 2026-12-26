@@ -105,7 +105,7 @@ class PipelineTest {
     private fun done(id: String): MockResponse {
         doneResult?.let { return MockResponse(200, body = """{"id":"$id","status":"done","result":$it}""") }
         val files = if (summaryOnly) """{"summary.txt":"Итог.\n\n- x\n"}""" else """{"transcript.txt":"[0:12] mic: x\n","summary.txt":null}"""
-        return MockResponse(200, body = """{"id":"$id","status":"done","result":{"files":$files,"folder":"2026-10-22_Дейли","run":{"status":"ok","settings":{"node":"Узел"},"remarks":[]}}}""")
+        return MockResponse(200, body = """{"id":"$id","status":"done","result":{"files":$files,"folder":"2026-10-22_Летучка","run":{"status":"ok","settings":{"node":"Узел"},"remarks":[]}}}""")
     }
 
     private fun recording(system: Boolean = true, silentMic: Boolean = false, name: String = "2026-10-22_16-01"): File = tmp.newFolder(name).also { dir ->
@@ -444,7 +444,7 @@ class PipelineTest {
         assertEquals(ProcessStage.DONE, ProcessStateFile.read(folder)!!.stage)
         assertNull(ProcessStateFile.read(folder)!!.problem)
         assertTrue(Meta.lastRun(folder)!!.getValue("remarks").jsonArray.single().jsonPrimitive.content
-            .startsWith("Название «Дейли» не применено"))
+            .startsWith("Название «Летучка» не применено"))
         assertEquals("DELETE /api/jobs/j1", calls.last())
     }
 
@@ -679,7 +679,7 @@ class PipelineTest {
         assertEquals(StepResult.Done, result)
         assertEquals(JsonPrimitive("Планёрка"), submitted.single()["params"]!!.jsonObject["user_title"])
         assertEquals("2026-10-22_Планёрка", folder.name)
-        assertFalse(File(dir.parentFile, "2026-10-22_Дейли").exists())
+        assertFalse(File(dir.parentFile, "2026-10-22_Летучка").exists())
         assertNull(ProcessStateFile.read(folder)!!.userTitle)
     }
 
@@ -695,7 +695,7 @@ class PipelineTest {
         assertEquals(StepResult.Done, result)
         assertEquals("2026-10-22_Планёрка", folder.name)
         assertFalse(dir.exists())
-        assertFalse(File(dir.parentFile, "2026-10-22_Дейли").exists())
+        assertFalse(File(dir.parentFile, "2026-10-22_Летучка").exists())
         assertEquals("[0:12] mic: x\n", File(folder, "transcript.txt").readText())
         assertEquals("j1", Meta.lastRun(folder)!!["job"]!!.jsonPrimitive.content)
         val state = ProcessStateFile.read(folder)!!
@@ -720,7 +720,7 @@ class PipelineTest {
         nameProcessing(dir, "  ")
         val (_, folder) = step(dir)
         assertEquals(JsonNull, submitted.single()["params"]!!.jsonObject["user_title"])
-        assertEquals("2026-10-22_Дейли", folder.name)
+        assertEquals("2026-10-22_Летучка", folder.name)
     }
 
     @Test fun ownTitleClearedAfterTheJobWentOutDoesNotNameTheFolder() {
@@ -731,7 +731,7 @@ class PipelineTest {
         assertEquals(JsonPrimitive("Планёрка"), submitted.single()["params"]!!.jsonObject["user_title"])
         nameProcessing(dir, " ")
 
-        // the server named the folder with the sent title ("Дейли" in the answer): a removed one does not name it
+        // the server named the folder with the sent title ("Летучка" in the answer): a removed one does not name it
         val (result, folder) = step(dir)
 
         assertEquals(StepResult.Done, result)

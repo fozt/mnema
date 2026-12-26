@@ -182,22 +182,22 @@ class LibrarySyncTest {
     }
 
     @Test fun recordingLeftUnderATemporaryRenameIsRestoredAndNotDeletedEverywhere() {
-        val (folder, id) = synced("Работа/Дейли")
-        Files.move(folder.toPath(), File(root, "Работа/${RENAMING}дейли").toPath())
+        val (folder, id) = synced("Работа/Летучка")
+        Files.move(folder.toPath(), File(root, "Работа/${RENAMING}летучка").toPath())
 
         ok()
 
-        assertTrue(File(root, "Работа/дейли/${FileName.META.fileName}").isFile)
+        assertTrue(File(root, "Работа/летучка/${FileName.META.fileName}").isFile)
         assertTrue(id in library.records)
         // the case changed here, so it goes to the server
-        assertEquals("Работа/дейли", remote(id).path)
+        assertEquals("Работа/летучка", remote(id).path)
         assertTrue(trashed.isEmpty())
     }
 
     @Test fun recordingThatCannotLeaveATemporaryRenameIsNotDeletedAnywhere() {
-        val (folder, id) = synced("Работа/Дейли")
+        val (folder, id) = synced("Работа/Летучка")
         val section = File(root, "Работа")
-        Files.move(folder.toPath(), File(section, "${RENAMING}дейли").toPath())
+        Files.move(folder.toPath(), File(section, "${RENAMING}летучка").toPath())
         val rights = Files.getPosixFilePermissions(section.toPath())
         Files.setPosixFilePermissions(section.toPath(), rights - setOf(PosixFilePermission.OWNER_WRITE))
         try {
@@ -724,9 +724,9 @@ class LibrarySyncTest {
     @Test fun recordingLeftUnderATemporaryNameKeepsTheGeneralMessageNextToANestedOne() {
         val (outer, _) = synced("Звонок")
         val (inner, _) = synced("Внутри")
-        val (renaming, id) = synced("Дейли")
+        val (renaming, id) = synced("Летучка")
         Files.move(inner.toPath(), File(outer, "Внутри").toPath())
-        Files.move(renaming.toPath(), File(root, ".mnema-rename-Дейли").toPath())
+        Files.move(renaming.toPath(), File(root, ".mnema-rename-Летучка").toPath())
         busy += id // its folder cannot be restored yet
         val errors = run().errors
         assertTrue(errors.toString(), "Не все локальные записи удалось прочитать; удаления отложены" in errors)
@@ -762,14 +762,14 @@ class LibrarySyncTest {
     }
 
     @Test fun knownRecordWithoutItsFilesIsNeverDeleted() {
-        val (folder, id) = synced("Работа/Дейли")
+        val (folder, id) = synced("Работа/Летучка")
         val (other, otherId) = synced("Работа/Встреча")
         folder.listFiles()!!.forEach { it.delete() }
         File(folder, "notes.pdf").writeText("x")
         val deeper = File(other, "Старое").apply { mkdir() }
         other.listFiles()!!.filter { it != deeper }.forEach { Files.move(it.toPath(), File(deeper, it.name).toPath()) }
         val errors = run().errors
-        assertTrue("В папке записи «Работа/Дейли» нет её файлов" in errors)
+        assertTrue("В папке записи «Работа/Летучка» нет её файлов" in errors)
         assertTrue("В папке записи «Работа/Встреча» нет её файлов" in errors)
         assertEquals(setOf(id, otherId), library.records.keys)
         assertEquals(setOf(id, otherId), loadCheckpoint(checkpoint).records.keys)
@@ -808,7 +808,7 @@ class LibrarySyncTest {
      * here gets the same name through two renames via a temporary name, and nothing goes back to the server.
      */
     @Test fun serverMoveIntoSectionAndCaseOnlySectionRenameReachThisDevice() {
-        val name = "2026-08-12_Дейли таблицы и графики"
+        val name = "2026-08-12_Летучка таблицы и графики"
         val (_, id) = synced(name)
         fun shown() = dev.mnema.app.recordings.libraryFolders(root, loadCheckpoint(checkpoint).sections.toSet()).let { layout ->
             layout.sections to layout.records.map { it.relativeTo(root.canonicalFile).invariantSeparatorsPath }
@@ -857,7 +857,7 @@ class LibrarySyncTest {
 
     /** A section renamed only by case by hand here (the Files app): recordings and the section go to the server in the new spelling. */
     @Test fun caseOnlySectionRenameHereReachesTheServer() {
-        val (_, id) = synced("projects/Дейли")
+        val (_, id) = synced("projects/Летучка")
         val (_, other) = synced("projects/Планёрка")
         // like the Files app: a direct rename(2); Files.move does not move to the same name in another case
         check(File(root, "projects").renameTo(File(root, "Projects")))
@@ -865,14 +865,14 @@ class LibrarySyncTest {
 
         ok()
 
-        assertEquals("Projects/Дейли", remote(id).path)
+        assertEquals("Projects/Летучка", remote(id).path)
         assertEquals("Projects/Планёрка", remote(other).path)
         assertEquals(setOf("Projects"), library.sections)
         assertEquals(listOf("Projects"), folders())
-        assertEquals(listOf("Дейли", "Планёрка"), folders(File(root, "Projects")))
+        assertEquals(listOf("Летучка", "Планёрка"), folders(File(root, "Projects")))
         assertTrue(moves.isEmpty())
         assertEquals(listOf("Projects"), loadCheckpoint(checkpoint).sections)
-        assertEquals(setOf("Projects/Дейли", "Projects/Планёрка"), loadCheckpoint(checkpoint).records.values.map { it.path }.toSet())
+        assertEquals(setOf("Projects/Летучка", "Projects/Планёрка"), loadCheckpoint(checkpoint).records.values.map { it.path }.toSet())
         assertEquals(2, library.records.size)
         assertTrue(library.requests.none { it.method == "POST" && it.url.pathSegments.size == 2 }) // no second copy
         assertTrue(trashed.isEmpty())
@@ -883,12 +883,12 @@ class LibrarySyncTest {
 
     /** A recording renamed only by case here: the new spelling goes to the server. */
     @Test fun caseOnlyRecordRenameHereReachesTheServer() {
-        val (folder, id) = synced("Работа/дейли")
-        check(folder.renameTo(File(root, "Работа/Дейли")))
+        val (folder, id) = synced("Работа/летучка")
+        check(folder.renameTo(File(root, "Работа/Летучка")))
         ok()
-        assertEquals("Работа/Дейли", remote(id).path)
-        assertEquals(listOf("Дейли"), folders(File(root, "Работа")))
-        assertEquals("Работа/Дейли", loadCheckpoint(checkpoint).records.getValue(id).path)
+        assertEquals("Работа/Летучка", remote(id).path)
+        assertEquals(listOf("Летучка"), folders(File(root, "Работа")))
+        assertEquals("Работа/Летучка", loadCheckpoint(checkpoint).records.getValue(id).path)
         library.requests.clear()
         assertFalse(ok().changed)
         assertTrue(library.requests.all { it.method == "GET" })
@@ -896,18 +896,18 @@ class LibrarySyncTest {
 
     /** A recording renamed only by case on the server: the folder here changes it through two renames. */
     @Test fun caseOnlyRecordRenameOnServerRenamesTheFolderHere() {
-        val (_, id) = synced("Работа/дейли")
-        remote(id).apply { path = "Работа/Дейли"; fixtureTag = null }
+        val (_, id) = synced("Работа/летучка")
+        remote(id).apply { path = "Работа/Летучка"; fixtureTag = null }
         library.requests.clear(); moves.clear()
         ok()
-        assertEquals(listOf("Дейли"), folders(File(root, "Работа")))
-        changedCaseInTwoSteps("дейли", "Дейли")
-        assertEquals("оригинал", File(root, "Работа/Дейли/transcript.txt").readText())
-        assertEquals(id, metaId(File(root, "Работа/Дейли")))
-        assertEquals("Работа/Дейли", loadCheckpoint(checkpoint).records.getValue(id).path)
+        assertEquals(listOf("Летучка"), folders(File(root, "Работа")))
+        changedCaseInTwoSteps("летучка", "Летучка")
+        assertEquals("оригинал", File(root, "Работа/Летучка/transcript.txt").readText())
+        assertEquals(id, metaId(File(root, "Работа/Летучка")))
+        assertEquals("Работа/Летучка", loadCheckpoint(checkpoint).records.getValue(id).path)
         assertFalse(ok().changed)
         assertTrue(library.requests.all { it.method == "GET" })
-        assertEquals("Работа/Дейли", remote(id).path)
+        assertEquals("Работа/Летучка", remote(id).path)
         remote(id).apply { path = "Работа/Планёрка"; fixtureTag = null }
         ok()
         assertEquals(listOf("Планёрка"), folders(File(root, "Работа")))
@@ -928,7 +928,7 @@ class LibrarySyncTest {
 
     /** A busy recording in the section: the server's case waits, nothing is deleted or sent back; later it goes through. */
     @Test fun busyRecordDefersTheServerCaseRenameOfItsSection() {
-        val (_, id) = synced("projects/Дейли")
+        val (_, id) = synced("projects/Летучка")
         val (_, other) = synced("projects/Планёрка")
         for (key in listOf(id, other)) remote(key).apply { path = path.replaceFirst("projects/", "Projects/"); fixtureTag = null }
         library.sections -= "projects"; library.sections += "Projects"
@@ -947,17 +947,17 @@ class LibrarySyncTest {
         ok()
         assertEquals(listOf("Projects"), folders())
         changedCaseInTwoSteps("projects", "Projects")
-        assertEquals(listOf("Дейли", "Планёрка"), folders(File(root, "Projects")))
+        assertEquals(listOf("Летучка", "Планёрка"), folders(File(root, "Projects")))
         assertEquals(listOf("Projects"), loadCheckpoint(checkpoint).sections)
-        assertEquals(setOf("Projects/Дейли", "Projects/Планёрка"), loadCheckpoint(checkpoint).records.values.map { it.path }.toSet())
-        assertEquals(setOf("Projects/Дейли", "Projects/Планёрка"), library.records.values.map { it.path }.toSet())
+        assertEquals(setOf("Projects/Летучка", "Projects/Планёрка"), loadCheckpoint(checkpoint).records.values.map { it.path }.toSet())
+        assertEquals(setOf("Projects/Летучка", "Projects/Планёрка"), library.records.values.map { it.path }.toSet())
         assertTrue(library.requests.all { it.method == "GET" })
     }
 
     /** Android refused the section case change: the old name stays without an error or PATCH, and the next sync finishes it. */
     @Test fun refusedCaseRenameKeepsTheOldNameAndALaterSyncFinishesIt() {
-        val (_, id) = synced("projects/Дейли")
-        remote(id).apply { path = "Projects/Дейли"; fixtureTag = null }
+        val (_, id) = synced("projects/Летучка")
+        remote(id).apply { path = "Projects/Летучка"; fixtureTag = null }
         library.sections -= "projects"; library.sections += "Projects"
         move = { a, b -> throw java.nio.file.FileSystemException(a.path, b.path, "Operation not permitted") }
         library.requests.clear()
@@ -965,16 +965,16 @@ class LibrarySyncTest {
         repeat(2) { ok() }
 
         assertEquals(listOf("projects"), folders())
-        assertEquals(listOf("Дейли"), folders(File(root, "projects")))
+        assertEquals(listOf("Летучка"), folders(File(root, "projects")))
         assertTrue(library.requests.all { it.method == "GET" })
-        assertEquals("Projects/Дейли", remote(id).path)
+        assertEquals("Projects/Летучка", remote(id).path)
         assertEquals(setOf("Projects"), library.sections)
 
         move = { a, b -> moves += a.name to b.name; Files.move(a.toPath(), b.toPath()) }
         ok()
         assertEquals(listOf("Projects"), folders())
         changedCaseInTwoSteps("projects", "Projects")
-        assertEquals(id, metaId(File(root, "Projects/Дейли")))
+        assertEquals(id, metaId(File(root, "Projects/Летучка")))
         assertEquals(listOf("Projects"), loadCheckpoint(checkpoint).sections)
         assertTrue(library.requests.all { it.method == "GET" })
     }
@@ -1004,45 +1004,45 @@ class LibrarySyncTest {
 
     /** The server keeps the section in another case, and a recording busy here is not downloaded as a second copy. */
     @Test fun busyRecordIsNotDownloadedAgainWhenTheServerSpellsItsSectionDifferently() {
-        val (_, id) = synced("projects/Дейли")
-        remote(id).apply { path = "Projects/Дейли"; fixtureTag = null }
+        val (_, id) = synced("projects/Летучка")
+        remote(id).apply { path = "Projects/Летучка"; fixtureTag = null }
         library.sections -= "projects"; library.sections += "Projects"
         checkpoint.delete() // a new server or a recording with no trace in the last sync
-        busy += "projects/Дейли"
+        busy += "projects/Летучка"
 
         run()
 
         assertEquals(1, library.records.size)
-        assertEquals("Projects/Дейли", remote(id).path)
+        assertEquals("Projects/Летучка", remote(id).path)
         assertEquals(listOf("projects"), folders())
-        assertEquals(listOf("Дейли"), folders(File(root, "projects")))
+        assertEquals(listOf("Летучка"), folders(File(root, "projects")))
     }
 
     /** The last sync remembers the path in another case: a recording without its files is still the same recording, its id is kept. */
     @Test fun knownRecordInAnotherCaseWithoutItsFilesIsNeverDeleted() {
-        val (folder, id) = synced("projects/Дейли")
+        val (folder, id) = synced("projects/Летучка")
         val state = loadCheckpoint(checkpoint)
         saveCheckpoint(checkpoint, state.copy(
-            records = state.records.mapValues { (_, record) -> record.copy(path = "Projects/Дейли") },
+            records = state.records.mapValues { (_, record) -> record.copy(path = "Projects/Летучка") },
             sections = listOf("Projects"),
         ))
         folder.listFiles()!!.forEach { it.delete() }
         File(folder, "notes.pdf").writeText("x")
 
-        assertTrue("В папке записи «projects/Дейли» нет её файлов" in run().errors)
+        assertTrue("В папке записи «projects/Летучка» нет её файлов" in run().errors)
         assertEquals(setOf(id), library.records.keys)
         assertTrue(trashed.isEmpty())
     }
 
     @Test fun sectionLeftUnderATemporaryRenameIsRestoredAndItsRecordIsNotDeleted() {
-        val (_, id) = synced("Работа/Дейли")
+        val (_, id) = synced("Работа/Летучка")
         Files.move(File(root, "Работа").toPath(), File(root, "${RENAMING}Работа").toPath())
 
         ok()
 
-        assertTrue(File(root, "Работа/Дейли/${FileName.META.fileName}").isFile)
-        assertEquals("оригинал", File(root, "Работа/Дейли/transcript.txt").readText())
-        assertEquals("Работа/Дейли", remote(id).path)
+        assertTrue(File(root, "Работа/Летучка/${FileName.META.fileName}").isFile)
+        assertEquals("оригинал", File(root, "Работа/Летучка/transcript.txt").readText())
+        assertEquals("Работа/Летучка", remote(id).path)
         assertEquals(setOf("Работа"), library.sections)
         assertTrue(trashed.isEmpty())
     }

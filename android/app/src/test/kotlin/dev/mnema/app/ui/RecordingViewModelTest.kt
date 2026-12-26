@@ -213,10 +213,10 @@ class RecordingViewModelTest {
         store.refresh()
         model.state.first { it is DetailState.Shown }
 
-        model.rename("Дейли: с командой")
+        model.rename("Летучка: с командой")
 
-        val renamed = model.state.first { (it as? DetailState.Shown)?.detail?.item?.title == "Дейли с командой" } as DetailState.Shown
-        assertEquals("2026-10-21_Дейли с командой", renamed.detail.item.dir.name)
+        val renamed = model.state.first { (it as? DetailState.Shown)?.detail?.item?.title == "Летучка с командой" } as DetailState.Shown
+        assertEquals("2026-10-21_Летучка с командой", renamed.detail.item.dir.name)
         assertEquals("record", renamed.detail.item.id)
         assertFalse(dir.exists())
 
@@ -247,15 +247,15 @@ class RecordingViewModelTest {
         store.refresh()
         store.loaded.first { it }
 
-        list.rename(card(), "Дейли: с командой")
-        val renamed = store.items.first { it.singleOrNull()?.title == "Дейли с командой" }.single()
-        assertEquals("2026-10-21_Дейли с командой", renamed.dir.name)
+        list.rename(card(), "Летучка: с командой")
+        val renamed = store.items.first { it.singleOrNull()?.title == "Летучка с командой" }.single()
+        assertEquals("2026-10-21_Летучка с командой", renamed.dir.name)
         assertEquals("record", renamed.id)
         assertFalse(dir.exists())
         assertEquals(null, list.notice.value)
 
         // the same title changes nothing; the folder being recorded keeps its name
-        list.rename(renamed, " Дейли с командой ")
+        list.rename(renamed, " Летучка с командой ")
         writing = renamed.dir.name
         store.refresh()
         val recording = store.items.first { it.single().recordingNow }.single()
@@ -308,7 +308,7 @@ class RecordingViewModelTest {
     @Test
     fun aCaseChangeOfItsSectionByTheSyncDoesNotShowTheRecordingAsGone() = runTest {
         val root = tmp.newFolder("Mnema")
-        val section = File(root, "grass")
+        val section = File(root, "garden")
         val dir = recording(section, "2026-10-21_14-35")
         Meta.ensureRecording(dir, "record") { null }
         val store = FolderRecordingStore(root, backgroundScope, { null }, { false }, Dispatchers.Unconfined)
@@ -318,14 +318,14 @@ class RecordingViewModelTest {
         backgroundScope.launch { model.rereading.whileShown() }
         model.state.first { it is DetailState.Shown }
 
-        // between the two renames of changeCase: neither "grass" nor "Grass" is there
-        val temp = File(root, ".mnema-rename-Grass")
+        // between the two renames of changeCase: neither "garden" nor "Garden" is there
+        val temp = File(root, ".mnema-rename-Garden")
         assertTrue(section.renameTo(temp))
         advanceTimeBy(5.seconds)
         runCurrent()
         assertTrue(model.state.value is DetailState.Shown)
 
-        assertTrue(temp.renameTo(File(root, "Grass")))
+        assertTrue(temp.renameTo(File(root, "Garden")))
         advanceTimeBy(5.seconds)
         runCurrent()
         val shown = model.state.value as DetailState.Shown

@@ -21,7 +21,7 @@ class StatusWriterTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val folderName = "2026-10-21_Дейли \"план\" \\ 🎧 שלום\u202e\u0007\n"
+    private val folderName = "2026-10-21_Летучка \"план\" \\ 🎧 שלום\u202e\u0007\n"
     private val errorText = "Не удалось начать запись: \"x\"\t\u2028"
 
     private fun recordingStatus() = StatusWriter.Status().apply {

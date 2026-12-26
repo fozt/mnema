@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 import textwrap
 import unicodedata
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from ..connection import VersionGap, version_gap
 from ..core.speakers import ME
 from ..i18n import _, _n, fmt_bar_panel
 from ..live.meta import UNFINISHED, RecordState
+from ..live.overview import Overview
 from ..live.people import Person
 from .protocol import (
     Button,
@@ -22,6 +24,7 @@ from .protocol import (
     FieldKind,
     IdleView,
     Notice,
+    OverviewRow,
     PanelModel,
     RecordingView,
     RecordView,
@@ -243,6 +246,10 @@ def summary_lines(text: str) -> list[SummaryLine]:
     for raw in text.splitlines():
         stripped = raw.strip()
         if not stripped:
+            open_block = False
+            continue
+        if stripped.startswith("#"):
+            lines.append(SummaryLine(kind="head", text=stripped.lstrip("# ").strip()))
             open_block = False
             continue
         bullet = stripped.startswith(("- ", "* ")) and stripped[2:].strip()
@@ -476,6 +483,70 @@ def _view(c: RecordingCard, card: Card, speakers: Speakers, *, idle: bool) -> Re
     )
 
 
+OVERVIEW_BUSY = "Updating the overview…"
+
+
+def _overview_rows(
+    state: BarState, overviews: Mapping[str, Overview | None], now: datetime
+) -> list[OverviewRow]:
+    return [
+        OverviewRow(
+            section=section,
+            title=_("Overview"),
+            detail=_(OVERVIEW_BUSY)
+            if state.overviews.get(section) == ""
+            else _overview_date(found, now)
+            if found is not None
+            else _("What is current across all the recordings"),
+            key=f"overview:view:{section}",
+            busy=state.overviews.get(section) == "",
+        )
+        for section, found in overviews.items()
+    ]
+
+
+def _overview_date(found: Overview, now: datetime) -> str:
+    count = _n("{n} recording", "{n} recordings", found.recordings)
+    return _("as of {date}, from {count}", date=_when(found.until, now, clock=False), count=count)
+
+
+def _overview_view(
+    state: BarState, section: str, found: Overview | None, about: str, now: datetime
+) -> RecordView:
+    """The overview opened from the feed: the user's own text of the section first, then what the
+    model keeps; under it "Update" and the window with the own text."""
+    going = state.overviews.get(section)
+    busy = going == ""
+    text = found.text if found is not None else ""
+    lines = summary_lines(text)
+    if about:
+        own = [SummaryLine(kind="text", text=x.strip()) for x in about.splitlines() if x.strip()]
+        lines = [SummaryLine(kind="head", text=_("About me and terms")), *own, *lines]
+    detail = _(OVERVIEW_BUSY) if busy else going or ""
+    if not detail and found is None:
+        detail = _("Mnema puts together what is current from the summaries and keeps it up to date")
+    return RecordView(
+        id=f"overview:{section}",
+        back=Button(key="view_close", title=_("Recordings"), symbol="chevron.left"),
+        title=_("Overview: {section}", section=section),
+        subtitle=_overview_date(found, now) if found is not None else "",
+        lines=lines,
+        text=text,
+        copy_title=_("Copy") if text else "",
+        detail=detail,
+        detail_warn=bool(going),
+        busy=busy,
+        buttons=[
+            Button(
+                key=f"overview:update:{section}",
+                title=_("Update") if text else _("Put together"),
+                enabled=not busy,
+            ),
+            Button(key=f"overview:edit:{section}", title=_("About me and terms")),
+        ],
+    )
+
+
 def panel_model(
     state: BarState,
     prefs: BarPrefs,
@@ -486,7 +557,11 @@ def panel_model(
     now: datetime | None = None,
     sections: list[str] | None = None,
     speakers: Speakers | None = None,
+    overviews: Mapping[str, Overview | None] | None = None,
+    about: str = "",
 ) -> PanelModel:
+    """overviews — the sections with summaries and their overviews; about — the user's own text of
+    the section whose overview is opened."""
     now = now or datetime.now()
     idle = state.phase == Phase.IDLE  # not recording; queued processing does not count
     t = title(state, discreet=prefs.discreet)
@@ -587,6 +662,7 @@ def panel_model(
             timer=fmt_elapsed(state.elapsed),
             paused=state.paused,
             sources=[_live_source(m) for m in meters],
+            section=_section(prefs, sorted(set(sections or []))),
             title=_title_field(state, record_section(prefs, sorted(set(sections or [])))),
             buttons=[
                 pause,
@@ -641,6 +717,11 @@ def panel_model(
         ),
         None,
     )
+    overviews = overviews or {}
+    if state.viewing is not None and state.viewing.startswith("overview:"):
+        opened = state.viewing.removeprefix("overview:")
+        if opened in overviews:
+            view = _overview_view(state, opened, overviews[opened], about, now)
     return PanelModel(
         screen=screen,
         status=StatusItem.model_validate(t.model_dump() | {"tooltip": tooltip}),
@@ -652,6 +733,7 @@ def panel_model(
         cards=shown_cards,
         sections=all_sections,
         titles=section_titles(cards),
+        overviews=_overview_rows(state, overviews, now),
         view=view,
         # shown whenever there are recordings: with nothing to delete a notice says why
         # (cleanup_plan)

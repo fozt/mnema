@@ -44,7 +44,7 @@ class SpeakerEntry(BaseModel):
     """A speaker of a recording: the name bound to the label and the voiceprint."""
 
     label: str  # "system 2", "mic"
-    name: str | None = None  # "Валерий", "я"
+    name: str | None = None  # "Антон", "я"
     source: Literal["voice", "llm", "track"] | None = None
     llm_name: str | None = None  # the summary model's name for a speaker the voice named
     voice: str | None = None  # base64 float16 little-endian, 256 values
@@ -325,6 +325,28 @@ def amend(
     if video is not None:
         last["video"] = video.model_dump(mode="json")
     _write(base, data)
+
+
+def trimmed(
+    base: Path, seconds: float, *, info: Sequence[str], notes: Sequence[Remark] = (), copy: bool
+) -> None:
+    """The recording was cut to seconds without a new recognition: its tracks in the history get
+    the new length (the phone knows no other), info says what was cut. copy: a new recording
+    made from another one, which keeps the id."""
+    data = _for_write(base)
+    if data is None:
+        return
+    if copy:
+        data.pop("id", None)
+    for run in data["runs"]:
+        if copy and isinstance(run, dict):
+            run["video"] = None  # the video stays with the full one
+        tracks = run.get("tracks") if isinstance(run, dict) else None
+        for track in tracks.values() if isinstance(tracks, dict) else ():
+            if isinstance(track, dict) and isinstance(track.get("seconds"), int | float):
+                track["seconds"] = min(track["seconds"], round(seconds, 1))
+    _write(base, data)
+    amend(base, info=info, notes=notes)
 
 
 def name_voices(base: Path, name: Callable[[list[SpeakerEntry]], bool]) -> None:

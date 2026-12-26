@@ -206,11 +206,11 @@ def _title_without_model() -> remarks.Remark:
 def test_last_result_submenu_lists_warnings(tmp_path) -> None:
     """A processing remark goes in the last recording's submenu: why and what came out, with
     a ⚠︎ mark."""
-    txt = tmp_path / "2026-09-25_Дейли" / "transcript.txt"
+    txt = tmp_path / "2026-09-25_Летучка" / "transcript.txt"
     state = BarState(last_result=txt, last_warnings=[_title_without_model()])
     items = menu(state, BarPrefs(), MenuEnv())
     last = next(i for i in items if i.title.startswith("Последняя запись"))
-    assert "Дейли · 25.09" in last.title and "⚠︎" in last.title
+    assert "Летучка · 25.09" in last.title and "⚠︎" in last.title
     assert [(c.key, c.title) for c in last.children if c.key] == [
         ("open_last", "Открыть расшифровку"), ("reveal_last", "Открыть папку"),
         ("rename", "Переименовать…"), (f"summarize:{txt.parent}", "Составить пересказ"),
@@ -225,7 +225,7 @@ def test_tray_opens_record_folders_like_the_panel(tmp_path) -> None:
     """The Linux tray follows the card menu order: the last recording has summary,
     transcript, folder, then actions after a separator; an unprocessed one has "Open
     folder", then "Process…". "Open folder" opens the recording's own folder."""
-    folder = tmp_path / "2026-09-25_Дейли"
+    folder = tmp_path / "2026-09-25_Летучка"
     folder.mkdir()
     (folder / "transcript.txt").write_text("x", encoding="utf-8")
     raw = tmp_path / "2026-09-24_10-00"
@@ -933,7 +933,7 @@ def test_title_set_during_processing_names_folder(monkeypatch, tmp_path) -> None
             pressed.append(True)
             rt.handle(_job_key(rt, "title"))
 
-    platform = _AskPlatform("Дейли с командой")
+    platform = _AskPlatform("Летучка с командой")
     rt = BarRuntime(on_change=on_change, platform=platform, prefs_file=tmp_path / "bar.json")
     rt.handle("start")
     assert captured["started"].wait(timeout=10)
@@ -941,7 +941,7 @@ def test_title_set_during_processing_names_folder(monkeypatch, tmp_path) -> None
     rt.join(timeout=20)
     assert platform.asked == [None]
     assert rt.state.last_result is not None
-    assert rt.state.last_result.parent.name.endswith("_Дейли с командой")
+    assert rt.state.last_result.parent.name.endswith("_Летучка с командой")
 
 
 def test_title_set_after_the_result_is_applied_names_the_folder(monkeypatch, tmp_path) -> None:
@@ -960,7 +960,7 @@ def test_title_set_after_the_result_is_applied_names_the_folder(monkeypatch, tmp
             if title == "Расшифровка готова":
                 rt.handle(_job_key(rt, "title"))
 
-    platform = Late("Дейли с командой")
+    platform = Late("Летучка с командой")
     rt = BarRuntime(platform=platform, prefs_file=tmp_path / "bar.json")
     rt.prefs.summary = False
     rt.handle("start")
@@ -968,7 +968,7 @@ def test_title_set_after_the_result_is_applied_names_the_folder(monkeypatch, tmp
     rt.handle("stop")
     rt.join(timeout=20)
     assert rt.state.last_result is not None
-    assert rt.state.last_result.parent.name.endswith("_Дейли с командой")
+    assert rt.state.last_result.parent.name.endswith("_Летучка с командой")
     assert rt.state.last_result.exists() and len(platform.asked) == 1
 
 
@@ -1185,8 +1185,8 @@ def test_summary_toggle_and_open_summary(tmp_path) -> None:
     assert rt._config().summary_lang is None
     rt.prefs = BarPrefs(summary_lang="en")
     assert rt._config().summary_lang == "en"
-    rt.state.last_result = tmp_path / "2026-09-27_Дейли" / "transcript.txt"
-    rt.state.last_summary = tmp_path / "2026-09-27_Дейли" / "summary.txt"
+    rt.state.last_result = tmp_path / "2026-09-27_Летучка" / "transcript.txt"
+    rt.state.last_summary = tmp_path / "2026-09-27_Летучка" / "summary.txt"
     assert "open_summary" in _keys(menu(rt.state, rt.prefs, MenuEnv()))
 
 
@@ -1941,10 +1941,10 @@ def test_linux_range_window_gtk_then_zenity(monkeypatch) -> None:
     got: list = []
     platform = app_linux.LinuxPlatform()
     req = RangeRequest(
-        length=5700.0, subtitle="Дейли · 27.09 · 1:35:00", name="Дейли", replace=True
+        length=5700.0, subtitle="Летучка · 27.09 · 1:35:00", name="Летучка", replace=True
     )
 
-    picked = RangeAnswer(start="0:10:00", end="0:52:10", title="Дейли", replace=False, lang="ru")
+    picked = RangeAnswer(start="0:10:00", end="0:52:10", title="Летучка", replace=False, lang="ru")
     replies[:] = [(0, picked.model_dump_json() + "\n")]
     platform.ask_range(req, got.append)
     assert got == [picked] and seen[0][1:3] == ["-m", "mnema.bar.range_pick"]
@@ -1954,9 +1954,14 @@ def test_linux_range_window_gtk_then_zenity(monkeypatch) -> None:
     platform.ask_range(req, got.append)
     assert got[-1] is None and len(seen) == 2
 
-    replies[:] = [(1, ""), (0, "0:10:00\n"), (0, "1:35:00\n"), (0, "Дейли\n")]  # GTK did not start
+    replies[:] = [
+        (1, ""),
+        (0, "0:10:00\n"),
+        (0, "1:35:00\n"),
+        (0, "Летучка\n"),
+    ]  # GTK did not start
     platform.ask_range(req, got.append)
-    assert got[-1] == RangeAnswer(start="0:10:00", end="1:35:00", title="Дейли", replace=True)
+    assert got[-1] == RangeAnswer(start="0:10:00", end="1:35:00", title="Летучка", replace=True)
     assert got[-1].lang == "auto" and "--entry-text=1:35:00" in seen[-2]
     assert seen[-1][0] == "zenity"
 
@@ -2048,7 +2053,7 @@ def test_recording_folder_detection(tmp_path) -> None:
     results."""
     from mnema.live.setup import is_recording_folder
 
-    rec = tmp_path / "2026-09-27_Дейли"
+    rec = tmp_path / "2026-09-27_Летучка"
     _wav(rec / "mic.wav")
     for name in ("transcript.txt", "summary.txt", "recording.mp3", ".mnema-meta.json"):
         (rec / name).write_text("x", encoding="utf-8")

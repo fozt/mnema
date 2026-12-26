@@ -41,8 +41,8 @@ class TranscriptTextTest {
     }
 
     @Test fun numberedAndNamedLabelsStartTheirOwnParagraphs() {
-        assertEquals(listOf(DialogLine("system 2", "А", 0.0), DialogLine("Валерий", "Б", 4.0), DialogLine("mic 1", "В", 6.0)),
-            parseDialog("[0:00] system 2: А\n[0:04] Валерий: Б\n[0:06] mic 1: В"))
+        assertEquals(listOf(DialogLine("system 2", "А", 0.0), DialogLine("Антон", "Б", 4.0), DialogLine("mic 1", "В", 6.0)),
+            parseDialog("[0:00] system 2: А\n[0:04] Антон: Б\n[0:06] mic 1: В"))
     }
 
     @Test fun onlyAShortLabelWithoutBracketsAfterATimeIsAName() {
@@ -50,7 +50,7 @@ class TranscriptTextTest {
         assertEquals(listOf(DialogLine("", "$long: текст", 1.0), DialogLine("", "[x]: y", 2.0), DialogLine("mic", "Итог: решили")),
             parseDialog("[0:01] $long: текст\n[0:02] [x]: y\nmic: Итог: решили"))
         // without a time a label is not a name: the line continues the paragraph
-        assertEquals(listOf(DialogLine("system", "А\nВалерий: Б", 3.0)), parseDialog("[0:03] system: А\nВалерий: Б"))
+        assertEquals(listOf(DialogLine("system", "А\nАнтон: Б", 3.0)), parseDialog("[0:03] system: А\nАнтон: Б"))
     }
 
     @Test fun invalidMinutesMatchTheNodeTimestampContract() {
@@ -60,9 +60,9 @@ class TranscriptTextTest {
     }
 
     @Test fun wrappedSummaryPointsKeepContinuationAndTimestamp() {
-        val summary = parseSummaryFile("Обсудили выпуск.\n\n- Решили\n  не выпускать до 25 октября\n- [4:05] Даша взяла\nзадачу в работу\n")
+        val summary = parseSummaryFile("Обсудили выпуск.\n\n- Решили\n  не выпускать до 25 октября\n- [4:05] Лена взяла\nзадачу в работу\n")
         assertEquals("Обсудили выпуск.", summary.about)
-        assertEquals(listOf("Решили\nне выпускать до 25 октября", "Даша взяла\nзадачу в работу"), summary.points)
+        assertEquals(listOf("Решили\nне выпускать до 25 октября", "Лена взяла\nзадачу в работу"), summary.points)
         assertEquals(listOf(null, 245.0), summary.pointTimes)
     }
 

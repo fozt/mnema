@@ -157,7 +157,7 @@ def test_download_refuses_everything_but_job_outputs(tmp_path: Path):
     """The node root is a recordings folder: the token must open only job results, not them all."""
     client = _client(tmp_path)
     result = _job_output(client)
-    recording = tmp_path / "2026-10-22_Дейли" / "transcript.txt"
+    recording = tmp_path / "2026-10-22_Летучка" / "transcript.txt"
     recording.parent.mkdir()
     recording.write_text("секрет")
     upload = tmp_path / "uploads" / ("a" * 32) / "call.m4a"

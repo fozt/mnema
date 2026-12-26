@@ -119,17 +119,17 @@ def test_library_reads_full_sections_and_only_title_search(tmp_path):
 def test_all_sections_are_one_dated_list_with_each_section_named(tmp_path):
     """All sections is one list by date: a recording from a section is labelled next to its date,
     one without a section is not; inside a chosen section the label is redundant."""
-    record(tmp_path, "projects/2026-10-21_Дейли", started="2026-10-21T10:33:00+03:00")
+    record(tmp_path, "projects/2026-10-21_Летучка", started="2026-10-21T10:33:00+03:00")
     record(tmp_path, "2026-10-26_Созвон", started="2026-10-26T14:06:00+03:00")
     record(tmp_path, "projects/2026-10-27_Планёрка", started="2026-10-27T09:00:00+03:00")
     panel = model(tmp_path)
     shown = visible_cards(panel)
-    assert [c.title for c in shown] == ["Планёрка", "Созвон", "Дейли"]
+    assert [c.title for c in shown] == ["Планёрка", "Созвон", "Летучка"]
     lines = [card_subtitle(c, None) for c in shown]
     assert lines[0].endswith(" · projects") and lines[2].endswith(" · projects")
     assert "projects" not in lines[1]
     only = visible_cards(panel, section="projects")
-    assert [c.title for c in only] == ["Планёрка", "Дейли"]
+    assert [c.title for c in only] == ["Планёрка", "Летучка"]
     assert all("projects" not in card_subtitle(c, "projects") for c in only)
 
 
@@ -496,7 +496,7 @@ def test_cleanup_texts_follow_the_interface_language(tmp_path, monkeypatch):
     ]  # fmt: skip
 
 
-def _video_record(root, name="2026-11-01_Собеседование", **kw):
+def _video_record(root, name="2026-11-01_Лекция", **kw):
     folder, data = record(root, name, **kw)
     (folder / "mic.wav").write_bytes(b"\0" * 32044)
     (folder / "video.mp4").write_bytes(b"v" * 5000)
@@ -595,7 +595,7 @@ def test_busy_recording_keeps_its_video(tmp_path):
     result = cleanup_media(
         tmp_path, what={Media.VIDEO}, connection=None, busy=set, trash=unavailable
     )
-    assert result.errors == ["Не удалось удалить видео записи «Собеседование»"]
+    assert result.errors == ["Не удалось удалить видео записи «Лекция»"]
     assert not result.video and (folder / "video.mp4").exists()
 
 
@@ -654,7 +654,7 @@ def test_a_card_without_video_has_no_video_item(tmp_path):
 def test_the_video_file_belongs_to_its_recording(tmp_path):
     from mnema.bar.state import folder_of, title_of
 
-    folder = tmp_path / "2026-11-01_Собеседование v2.0"
+    folder = tmp_path / "2026-11-01_Лекция v2.0"
     for name in ("video.mp4", "screen.mov"):
         assert folder_of(folder / name) == folder
-        assert title_of(folder / name) == "Собеседование v2.0"
+        assert title_of(folder / name) == "Лекция v2.0"

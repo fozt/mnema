@@ -66,10 +66,12 @@ struct RecordScreen: View {
                         }
                     }
                 }
-                Text(view.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if !view.subtitle.isEmpty {
+                    Text(view.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, Metrics.inset)
             .padding(.top, 6)
@@ -218,6 +220,12 @@ private struct SummaryRow: View {
 
     var body: some View {
         switch line.kind {
+        case .head:
+            Text(line.text)
+                .font(.system(size: 13, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 14)
         case .text:
             Text(line.text).fixedSize(horizontal: false, vertical: true)
         case .point:

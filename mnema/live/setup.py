@@ -93,8 +93,11 @@ class LiveConfig(BaseModel):
     translate: str | None = None  # my language for two-way translation; None: no translation
     summary: bool = True  # summary.txt of the whole recording; the title comes from the same pass
     summary_hint: str | None = None  # the user's summary template for this recording
+    overview: str | None = None  # what the section's overview already knows
     summary_lang: str | None = None  # summary and title language (ru/en); None: the call's
     speakers: bool = False  # tell the speakers of one track apart; sent to the server only if on
+    # also the other side of a call; False: only where a single track has all the voices
+    speakers_calls: bool = True
     # named voiceprints of the recording's section, which the client reads from its library
     voices: list[_meta.SpeakerEntry] = Field(default_factory=list)
     # auto (Parakeet) | parakeet | a cloud model "openai/…"
@@ -837,15 +840,28 @@ def _heard(voices: list[_meta.SpeakerEntry]) -> dict[str, str]:
     }
 
 
-def _speaker_track(tracks: list[Track], refined: list[str], silent: list[str]) -> Track | None:
+def _speaker_track(
+    tracks: list[Track], refined: list[str], silent: list[str], *, calls: bool = True
+) -> Track | None:
     """The track to tell speakers apart on: system once recognized (mic is the owner), else
-    mic of a recording without system or with a silent one (system audio off on the Mac)."""
+    mic of a recording without system or with a silent one (system audio off on the Mac).
+    calls=False: None when both sides speak on tracks of their own, the tracks tell them apart."""
     by_label = {t.label: t for t in tracks}
+    if not calls:
+        said = {
+            label: sum(len(s.text.split()) for s in by_label[label].committed) for label in refined
+        }
+        enough = _SIDE_SHARE * sum(said.values())  # a few words caught from noise are not a side
+        if sum(words > enough for words in said.values()) > 1:
+            return None
     if "system" in refined:
         return by_label["system"]
     if "mic" in refined and ("system" not in by_label or "system" in silent):
         return by_label["mic"]
     return None
+
+
+_SIDE_SHARE = 0.03  # of all words: a track with less is not a side of the call
 
 
 def _tell_speakers(
@@ -861,7 +877,8 @@ def _tell_speakers(
     from ..core.diarize import local_speakers
     from ..core.mac_helper import HelperError
 
-    track = _speaker_track(tracks, refined, prepared.run.silent)
+    calls = prepared.config.speakers_calls
+    track = _speaker_track(tracks, refined, prepared.run.silent, calls=calls)
     if track is None:
         return
     run = prepared.run
@@ -1116,6 +1133,7 @@ def _finalize_live(
             p_title,
             lang=prepared.config.summary_lang,
             hint=prepared.config.summary_hint,
+            known=prepared.config.overview,
             base=prepared.base,
             heard=heard,
         )
@@ -1204,6 +1222,7 @@ def summarize_text(
     *,
     lang: str | None = None,
     hint: str | None = None,
+    known: str | None = None,
     base: Path | None = None,
     heard: Mapping[str, str] | None = None,
 ) -> claude.Summary:
@@ -1212,7 +1231,9 @@ def summarize_text(
     the numbered speakers in the text (label → name)."""
     t0 = time.monotonic()
     when = recording_start(base)[0] if base is not None else None
-    summary = _summarize(text, warnings, on, lang=lang, hint=hint, when=when, heard=heard)
+    summary = _summarize(
+        text, warnings, on, lang=lang, hint=hint, known=known, when=when, heard=heard
+    )
     model = _model_of(summary.engine, summary.note)
     run.steps["summary"] = _took(t0)
     run.summary = _meta.LightRun(engine=summary.engine, model=model, lang=_lang_code(text, lang))
@@ -1226,6 +1247,7 @@ def _summarize(
     *,
     lang: str | None = None,
     hint: str | None = None,
+    known: str | None = None,
     when: datetime | None = None,
     heard: Mapping[str, str] | None = None,
 ) -> claude.Summary:
@@ -1233,7 +1255,9 @@ def _summarize(
     call's language. A failure gives a remark and nothing else: saving must go on."""
     lang = _lang_name(text, lang)
     try:
-        summary = claude.title_summary_ex(text, lang=lang, hint=hint, when=when, heard=heard, on=on)
+        summary = claude.title_summary_ex(
+            text, lang=lang, hint=hint, known=known, when=when, heard=heard, on=on
+        )
     except Exception as e:  # noqa: BLE001 - a model failure must not stop saving
         warnings.append(_remarks.summary_failed(human_reason(e)))
         return claude.Summary()
@@ -1250,6 +1274,7 @@ def summarize_folder(
     *,
     lang: str | None,
     hint: str | None = None,
+    known: str | None = None,
     summary: bool = True,
     retitle: bool | None = None,
     translate: str | None = None,
@@ -1281,7 +1306,7 @@ def summarize_folder(
         told = relabel(text, {name: who for who, name in heard.items()})
         # cancelling raises here
         found = summarize_text(
-            told, run, warnings, on, lang=lang, hint=hint, base=base, heard=heard
+            told, run, warnings, on, lang=lang, hint=hint, known=known, base=base, heard=heard
         )
         if not found.title and found.engine == "none" and found.note is not None:
             if remark := _remarks.light(Step.TITLE, found.note):

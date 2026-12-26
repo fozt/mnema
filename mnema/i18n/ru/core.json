@@ -62,6 +62,7 @@
   "This language is recognized only in the cloud": "Этот язык распознаёт только облако",
   "{engine} does not recognize this language. Choose another engine": "{engine} не распознаёт этот язык. Выберите другой движок",
   "Detecting the language…": "Определяю язык…",
+  "Overview not written: {reason}": "Сводка не составлена: {reason}",
   "Could not download the recognition model. Check the connection and try again": "Не удалось скачать модель распознавания. Проверьте подключение и попробуйте ещё раз",
   "Not enough disk space for the recognition model": "Не хватает места на диске для модели распознавания",
   "Install Mnema or connect a server": "Установите Mnema или подключите сервер",

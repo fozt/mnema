@@ -82,7 +82,7 @@
         "section": "Работа",
         "title": "Weekly team sync",
         "subtitle": "Сегодня, 9:15 · 14 мин",
-        "gist": "Обсудили сроки задач спринта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
+        "gist": "Обсудили сроки ремонта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
         "status": "",
         "warn": false,
         "remarks": [],
@@ -225,9 +225,9 @@
             "children": []
           }
         ],
-        "detail": "Обсудили сроки задач спринта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
+        "detail": "Обсудили сроки ремонта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.",
         "detail_warn": false,
-        "tooltip": "Обсудили сроки задач спринта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.\nЯзык: русский",
+        "tooltip": "Обсудили сроки ремонта: договорились сначала закончить тесты, а рефакторинг перенести на следующую неделю.\nЯзык: русский",
         "busy": false,
         "progress": null
       },
@@ -618,11 +618,11 @@
         "section": "Работа",
         "titles": [
           {
-            "title": "Дейли",
+            "title": "Летучка",
             "count": 42
           },
           {
-            "title": "ИИ созвон",
+            "title": "Планёрка",
             "count": 3
           },
           {
@@ -641,6 +641,7 @@
         ]
       }
     ],
+    "overviews": [],
     "view": null,
     "cleanup": null,
     "footer": [
@@ -701,6 +702,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -716,6 +718,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -731,6 +734,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -761,6 +765,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -803,6 +808,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -847,6 +853,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -862,6 +869,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "ok",
                   "progress": null
                 },
@@ -877,6 +885,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -892,6 +901,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -929,6 +939,7 @@
                       "enabled": true
                     }
                   ],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -944,6 +955,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -959,6 +971,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -986,6 +999,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "ok",
                   "progress": null
                 },
@@ -1001,6 +1015,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1016,6 +1031,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1031,6 +1047,7 @@
                   "error": "",
                   "role": "destructive",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1051,6 +1068,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1066,6 +1084,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1093,6 +1112,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1108,6 +1128,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1123,6 +1144,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1138,6 +1160,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }
@@ -1158,6 +1181,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": 0.42
                 },
@@ -1173,6 +1197,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 },
@@ -1188,6 +1213,7 @@
                   "error": "",
                   "role": "normal",
                   "choices": [],
+                  "many": false,
                   "tone": "none",
                   "progress": null
                 }

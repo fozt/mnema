@@ -97,7 +97,7 @@ class SourceChoice(BaseModel):
 
 class RangeRequest(BaseModel):
     length: float  # seconds
-    subtitle: str = ""  # "Team daily · 27.09 · 5:12:40"
+    subtitle: str = ""  # "Team call · 27.09 · 5:12:40"
     name: str = ""  # title to prefill; empty — named by content
     replace: bool = False  # the Trash checkbox, as last time
     # a Mnema recording; otherwise no checkbox: never trash a foreign folder

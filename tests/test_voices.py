@@ -35,25 +35,25 @@ def _record(folder: Path, *entries: SpeakerEntry) -> Path:
     return folder
 
 
-VALERY = _vec(1, 0.1)
+ANTON = _vec(1, 0.1)
 IVAN = _vec(0, 1)
 
 
 def test_section_voices_read_the_section_without_the_recording_itself(tmp_path) -> None:
-    _record(tmp_path / "Grass" / "a", _entry("Валерий", VALERY))
-    _record(tmp_path / "Grass" / "b", _entry("Иван", IVAN), _entry(None, IVAN))
-    _record(tmp_path / "Grass" / "me", _entry("Я", IVAN))
+    _record(tmp_path / "Garden" / "a", _entry("Антон", ANTON))
+    _record(tmp_path / "Garden" / "b", _entry("Иван", IVAN), _entry(None, IVAN))
+    _record(tmp_path / "Garden" / "me", _entry("Я", IVAN))
     _record(tmp_path / "Other" / "c", _entry("Пётр", IVAN))
     _record(tmp_path / "rootrec", _entry("Корень", IVAN))
-    base = _record(tmp_path / "Grass" / "new")
+    base = _record(tmp_path / "Garden" / "new")
 
     names = sorted(e.name for e in voices.section_voices(base, tmp_path))
 
-    assert names == ["Валерий", "Иван", "Я"]
+    assert names == ["Антон", "Иван", "Я"]
 
 
 def test_root_recording_sees_only_root_recordings(tmp_path) -> None:
-    _record(tmp_path / "Grass" / "a", _entry("Валерий", VALERY))
+    _record(tmp_path / "Garden" / "a", _entry("Антон", ANTON))
     _record(tmp_path / "r1", _entry("Корень", IVAN))
     base = _record(tmp_path / "r2")
 
@@ -61,8 +61,8 @@ def test_root_recording_sees_only_root_recordings(tmp_path) -> None:
 
 
 def test_last_run_with_voices_wins_and_broken_meta_is_skipped(tmp_path) -> None:
-    old = _record(tmp_path / "S" / "a", _entry("Старый", VALERY))
-    meta.append(old, Run(voices=[_entry("Новый", VALERY)]))
+    old = _record(tmp_path / "S" / "a", _entry("Старый", ANTON))
+    meta.append(old, Run(voices=[_entry("Новый", ANTON)]))
     meta.append(old, Run(kind="summary"))
     bad = tmp_path / "S" / "bad"
     bad.mkdir()
@@ -77,96 +77,96 @@ def test_last_run_with_voices_wins_and_broken_meta_is_skipped(tmp_path) -> None:
 
 def test_new_voice_close_to_valery_gets_his_name() -> None:
     known = [
-        _entry("Валерий", _vec(1, 0.15)),
-        _entry("Валерий", _vec(1, 0.05)),
+        _entry("Антон", _vec(1, 0.15)),
+        _entry("Антон", _vec(1, 0.05)),
         _entry("Иван", IVAN),
     ]
 
-    got = voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system")
+    got = voices.match({"system 1": _enc(ANTON)}, MODEL, known, track="system")
 
-    assert got == {"system 1": "Валерий"}
+    assert got == {"system 1": "Антон"}
 
 
 def test_one_wrong_name_is_outvoted_by_two() -> None:
     known = [
         _entry("Иван", _vec(1, 0.2)),
-        _entry("Валерий", _vec(1, 0.1)),
-        _entry("Валерий", VALERY),
+        _entry("Антон", _vec(1, 0.1)),
+        _entry("Антон", ANTON),
     ]
 
-    got = voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system")
+    got = voices.match({"system 1": _enc(ANTON)}, MODEL, known, track="system")
 
-    assert got == {"system 1": "Валерий"}
+    assert got == {"system 1": "Антон"}
 
 
 def test_names_given_by_voice_do_not_vote() -> None:
     """A name copied from voice to voice proves nothing: only the summary model's names and the
     owner's own track vote."""
     copied = SpeakerEntry(
-        label="system 1", name="Иван", source="voice", voice=_enc(VALERY), model=MODEL
+        label="system 1", name="Иван", source="voice", voice=_enc(ANTON), model=MODEL
     )
-    known = [copied, copied, _entry("Валерий", _vec(1, 0.12))]
+    known = [copied, copied, _entry("Антон", _vec(1, 0.12))]
 
-    got = voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system")
+    got = voices.match({"system 1": _enc(ANTON)}, MODEL, known, track="system")
 
-    assert got == {"system 1": "Валерий"}
-    assert voices.match({"system 1": _enc(VALERY)}, MODEL, [copied], track="system") == {}
+    assert got == {"system 1": "Антон"}
+    assert voices.match({"system 1": _enc(ANTON)}, MODEL, [copied], track="system") == {}
 
 
 def test_a_wrong_summary_name_is_outvoted_by_later_summaries() -> None:
-    """The summary model once named Valery "Иван"; later recordings named him by voice from
-    that, and their own summaries said "Валерий": those answers outvote the first one."""
+    """The summary model once named Anton "Иван"; later recordings named him by voice from
+    that, and their own summaries said "Антон": those answers outvote the first one."""
     wrong = _entry("Иван", _vec(1, 0.11))
     later = [
         SpeakerEntry(
             label="system 2",
             name="Иван",
             source="voice",
-            llm_name="Валерий",
+            llm_name="Антон",
             voice=_enc(v),
             model=MODEL,
         )
         for v in (_vec(1, 0.09), _vec(1, 0.1))
     ]
 
-    got = voices.match({"system 1": _enc(VALERY)}, MODEL, [wrong, *later], track="system")
+    got = voices.match({"system 1": _enc(ANTON)}, MODEL, [wrong, *later], track="system")
 
-    assert got == {"system 1": "Валерий"}
+    assert got == {"system 1": "Антон"}
 
 
 def test_older_metadata_without_the_summarys_own_name_still_loads(tmp_path) -> None:
     folder = tmp_path / "lib" / "S" / "2026-12-17_10-00"
-    _record(folder, _entry("Валерий", VALERY))
+    _record(folder, _entry("Антон", ANTON))
     data = json.loads((folder / meta.META_FILE).read_text(encoding="utf-8"))
     data["runs"][0]["voices"][0].pop("llm_name", None)
     (folder / meta.META_FILE).write_text(json.dumps(data), encoding="utf-8")
 
     [entry] = voices.section_voices(tmp_path / "lib" / "S" / "new", tmp_path / "lib")
 
-    assert entry.name == "Валерий" and entry.llm_name is None
+    assert entry.name == "Антон" and entry.llm_name is None
 
 
 def test_one_name_goes_to_the_closest_speaker_only() -> None:
-    known = [_entry("Валерий", VALERY)]
+    known = [_entry("Антон", ANTON)]
     found = {"system 1": _enc(_vec(1, 0.5)), "system 2": _enc(_vec(1, 0.12))}
 
     got = voices.match(found, MODEL, known, track="system")
 
-    assert got == {"system 2": "Валерий"}
+    assert got == {"system 2": "Антон"}
 
 
 def test_other_model_is_not_compared() -> None:
-    known = [_entry("Валерий", VALERY, model="other")]
+    known = [_entry("Антон", ANTON, model="other")]
 
-    assert voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system") == {}
+    assert voices.match({"system 1": _enc(ANTON)}, MODEL, known, track="system") == {}
 
 
 def test_compatible_models_are_compared(monkeypatch) -> None:
     monkeypatch.setattr(voices, "COMPATIBLE", frozenset({frozenset({"a", "b"})}))
-    known = [_entry("Валерий", VALERY, model="b")]
+    known = [_entry("Антон", ANTON, model="b")]
 
-    assert voices.match({"system 1": _enc(VALERY)}, "a", known, track="system") == {
-        "system 1": "Валерий"
+    assert voices.match({"system 1": _enc(ANTON)}, "a", known, track="system") == {
+        "system 1": "Антон"
     }
 
 
@@ -182,32 +182,32 @@ def test_mac_and_server_voiceprints_are_one_library() -> None:
     from mnema.core.diarize import MAC_VOICE_MODEL
     from mnema.core.voiceprint import MODEL_ID
 
-    known = [_entry("Валерий", VALERY, model=MAC_VOICE_MODEL)]
+    known = [_entry("Антон", ANTON, model=MAC_VOICE_MODEL)]
 
-    got = voices.match({"system 1": _enc(VALERY)}, MODEL_ID, known, track="system")
+    got = voices.match({"system 1": _enc(ANTON)}, MODEL_ID, known, track="system")
 
-    assert got == {"system 1": "Валерий"}
+    assert got == {"system 1": "Антон"}
 
 
 def test_far_voice_and_missing_voice_stay_unnamed() -> None:
-    known = [_entry("Валерий", VALERY)]
+    known = [_entry("Антон", ANTON)]
     found = {"system 1": _enc(IVAN), "system 2": None}
 
     assert voices.match(found, MODEL, known, track="system") == {}
 
 
 def test_me_is_given_only_on_the_mic_track() -> None:
-    known = [_entry(voices.ME, VALERY)]
-    found = {"mic 1": _enc(VALERY)}
+    known = [_entry(voices.ME, ANTON)]
+    found = {"mic 1": _enc(ANTON)}
 
     assert voices.match(found, MODEL, known, track="mic") == {"mic 1": voices.ME}
-    assert voices.match({"system 1": _enc(VALERY)}, MODEL, known, track="system") == {}
+    assert voices.match({"system 1": _enc(ANTON)}, MODEL, known, track="system") == {}
 
 
 @pytest.mark.parametrize("bad", [np.inf, -np.inf, np.nan])
 def test_a_voiceprint_with_infinities_or_nan_is_no_voiceprint(bad: float) -> None:
-    broken = VALERY.astype("<f2")
+    broken = ANTON.astype("<f2")
     broken[3] = bad
 
     assert voices._decode(base64.b64encode(broken.tobytes()).decode("ascii")) is None
-    assert voices._decode(_enc(VALERY)) is not None
+    assert voices._decode(_enc(ANTON)) is not None

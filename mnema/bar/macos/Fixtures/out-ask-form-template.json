@@ -36,7 +36,7 @@
         "kind": "text",
         "placeholder": "Меня зовут Аня, я тимлид.",
         "choices": [],
-        "value": "Меня зовут Аня.\nТермины: Power BI, SQL.",
+        "value": "Меня зовут Аня.\nТермины: Figma, SQL.",
         "shown_by": "section"
       },
       {

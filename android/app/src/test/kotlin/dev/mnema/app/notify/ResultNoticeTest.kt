@@ -23,7 +23,7 @@ class ResultNoticeTest {
         ProcessStateFile.write(before, ProcessState(id = "different-process-id"))
         Meta.ensureRecording(before, "6f1c2a4e-0b7d-4c1e-9a3f-5d2e8b7c1a90") { Meta.isoNow(1000L, TimeZone.getTimeZone("UTC")) }
         val failed = ResultNotice.of(before)
-        val after = File(tmp.root, "Работа/2026-10-22_Дейли").apply { parentFile!!.mkdirs() }
+        val after = File(tmp.root, "Работа/2026-10-22_Летучка").apply { parentFile!!.mkdirs() }
         check(before.renameTo(after))
 
         val done = ResultNotice.of(after)

@@ -1300,3 +1300,42 @@ def test_turning_speakers_on_in_the_cloud_without_a_server_downloads_the_model(
         if c["request"]["operation"] == "download"
     ]
     assert ids == ["speakers"]
+
+
+def test_group_calls_are_picked_by_section(monkeypatch, tmp_path) -> None:
+    """With speakers told apart, one click leaves group calls in a section only, the next adds
+    another; the row is not there while the speakers are not told apart or without sections."""
+    root = tmp_path / "notes"
+    for name in ("Работа", "Учёба"):
+        (root / name / "2026-10-01_08-00").mkdir(parents=True)
+        (root / name / "2026-10-01_08-00" / "transcript.txt").write_text("mic: план\n")
+    monkeypatch.setenv("MNEMA_LIVE_DIR", str(root))
+    rt = BarRuntime(prefs_file=tmp_path / "bar.json")
+    rt.prefs.speakers = True
+
+    def row() -> SettingsField | None:
+        model = settings_model(rt.prefs, MenuEnv(mac=True), sections=["Работа", "Учёба"])
+        fields = [f for tab in model.tabs for s in tab.sections for f in s.fields]
+        return next((f for f in fields if f.title == "Групповые созвоны"), None)
+
+    def there(section: str) -> bool:
+        return rt._group_calls(root / section / "2026-10-01_08-00")
+
+    assert (r := row()) and r.many and r.value == "Во всех разделах"
+    assert there("Работа") and there("Учёба") and there("")
+    rt.handle("group_calls:/Работа")
+    assert (r := row()) and r.value == "Работа"
+    assert [c.title for c in r.choices if c.checked] == ["Работа"]
+    assert there("Работа") and not there("Учёба") and not there("")
+    rt.handle("group_calls:/")
+    assert (r := row()) and r.value == "Без раздела, Работа" and there("")
+    rt.handle("group_calls:/Нет такого")
+    rt.handle("group_calls:none")
+    assert (r := row()) and r.value == "Нигде" and not there("Работа")
+    assert load_prefs(tmp_path / "bar.json").group_calls == []
+    assert not any(
+        f.title == "Групповые созвоны"
+        for tab in settings_model(BarPrefs(), MenuEnv(mac=True), sections=["Работа"]).tabs
+        for s in tab.sections
+        for f in s.fields
+    )

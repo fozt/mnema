@@ -101,7 +101,7 @@ def test_feed_newest_first_with_length_gist_and_remarks(tmp_path) -> None:
     )
     day = _rec(
         root,
-        "2026-09-30_Дейли",
+        "2026-09-30_Летучка",
         datetime(2026, 9, 30, 9, 15),
         seconds=72 * 60,
         files={
@@ -118,7 +118,11 @@ def test_feed_newest_first_with_length_gist_and_remarks(tmp_path) -> None:
     cards = library(root).cards
     assert [c.path for c in cards] == [day, unnamed, old]
     top = cards[0]
-    assert (top.title, top.seconds, top.started) == ("Дейли", 72 * 60, datetime(2026, 9, 30, 9, 15))
+    assert (top.title, top.seconds, top.started) == (
+        "Летучка",
+        72 * 60,
+        datetime(2026, 9, 30, 9, 15),
+    )
     assert top.gist == "Обсудили релиз и сроки."  # the first paragraph, not a list item
     assert top.remarks == [refused.text]
     assert (top.has_text, top.has_summary, top.state) == (True, True, RecordState.PROCESSED)
@@ -162,7 +166,7 @@ def test_feed_date_from_folder_name_when_track_was_rewritten(tmp_path) -> None:
     from the track (an untitled one also takes the time from the name); when it matches or
     is not a date, the time comes from the track."""
     processed = datetime(2026, 9, 30, 12, 0)
-    part = _rec(tmp_path, "2026-09-27_Дейли (0.10–1.35)", processed)
+    part = _rec(tmp_path, "2026-09-27_Летучка (0.10–1.35)", processed)
     unnamed = _rec(tmp_path, "2026-09-26_13-05", processed)
     same = _rec(tmp_path, "2026-09-30_Планёрка", datetime(2026, 9, 30, 9, 15))
     odd = _rec(tmp_path, "2026-13-45_Звонок", processed)
@@ -413,7 +417,7 @@ def test_card_click_opens_its_summary_and_tooltip_names_language(tmp_path) -> No
     """A click on any card opens the recording in the panel; the language of the last processing
     is in the tooltip, not an inactive menu item."""
     cards = [
-        _card(tmp_path / "a", title="Дейли", languages=["ru"], gist="Суть.", has_summary=True),
+        _card(tmp_path / "a", title="Летучка", languages=["ru"], gist="Суть.", has_summary=True),
         _card(tmp_path / "b", title="Sync", languages=["en", "ru"]),
         _card(tmp_path / "c", has_text=False, state=RecordState.UNPROCESSED),
         _card(tmp_path / "d", has_text=False, state=RecordState.NO_SPEECH),
@@ -429,11 +433,11 @@ def test_card_click_opens_its_summary_and_tooltip_names_language(tmp_path) -> No
 def test_card_menus_by_record_state(tmp_path) -> None:
     """Card menu: open what exists; actions after a separator; delete after another. What
     cannot be done with the recording is not in the menu; nothing is inactive when idle."""
-    daily, plain = tmp_path / "2026-09-30_Дейли", tmp_path / "2026-09-29_Планёрка"
+    daily, plain = tmp_path / "2026-09-30_Летучка", tmp_path / "2026-09-29_Планёрка"
     raw, silent = tmp_path / "2026-09-28_14-05", tmp_path / "2026-09-27_10-00"
     stopped, synced = tmp_path / "2026-09-26_10-00", tmp_path / "2026-09-25_Созвон"
     cards = [
-        _card(daily, title="Дейли", gist="Суть.", has_summary=True),
+        _card(daily, title="Летучка", gist="Суть.", has_summary=True),
         _card(plain, title="Планёрка"),
         _card(raw, has_text=False, state=RecordState.UNPROCESSED),
         _card(silent, has_text=False, state=RecordState.NO_SPEECH),
@@ -529,12 +533,12 @@ def test_card_of_unreachable_server_offers_retry_and_choice(tmp_path) -> None:
     server…" (processing settings); other cards are unchanged; outside idle Retry is
     unavailable while the settings always open."""
     raw, redone = tmp_path / "2026-09-28_14-05", tmp_path / "2026-09-29_Планёрка"
-    plain = tmp_path / "2026-09-27_Дейли"
+    plain = tmp_path / "2026-09-27_Летучка"
     down_note = remarks.server_down("Сервер", "mnema finish x").text
     cards = [
         _card(raw, has_text=False, state=RecordState.UNPROCESSED, remarks=[down_note]),
         _card(redone, title="Планёрка"),  # "Process again…" did not reach the server
-        _card(plain, title="Дейли"),
+        _card(plain, title="Летучка"),
     ]
     state = BarState(unreachable={raw: "Сервер", redone: "srv:8000"})
     down, again, other = _panel(state, cards=cards).cards
@@ -683,7 +687,7 @@ def test_card_click_opens_record_folder_in_any_phase(monkeypatch, tmp_path) -> N
     in Finder); the summary and the transcript have their own items; a missing file is
     skipped."""
     notes = tmp_path / "notes"
-    folder = _rec(notes, "2026-09-30_Дейли", datetime(2026, 9, 30, 9, 0))
+    folder = _rec(notes, "2026-09-30_Летучка", datetime(2026, 9, 30, 9, 0))
     monkeypatch.setenv("MNEMA_LIVE_DIR", str(notes))
     platform = _Platform()
     rt = BarRuntime(platform=platform, prefs_file=tmp_path / "bar.json")
@@ -702,12 +706,12 @@ def test_rename_key_renames_only_the_folder(monkeypatch, tmp_path) -> None:
     (folder / "transcript.txt").write_text("x", encoding="utf-8")
     (folder / "summary.txt").write_text("Суть.\n\n- пункт\n", encoding="utf-8")
     monkeypatch.setenv("MNEMA_LIVE_DIR", str(notes))
-    platform = _Platform("Дейли")
+    platform = _Platform("Летучка")
     rt = BarRuntime(platform=platform, prefs_file=tmp_path / "bar.json")
     rt.state.last_result = folder / "transcript.txt"
 
     rt.handle(_action(folder, "rename"))
-    new = notes / "2026-09-27_Дейли"
+    new = notes / "2026-09-27_Летучка"
     assert platform.asked == [None]  # an untitled recording has an empty field
     assert not folder.exists()
     assert (new / "summary.txt").read_text(encoding="utf-8") == "Суть.\n\n- пункт\n"
@@ -726,11 +730,11 @@ def test_rename_key_renames_only_the_folder(monkeypatch, tmp_path) -> None:
     rt.state.jobs = [Job(id=_action(new, "x").split(":")[1], folder=new, running=True)]
     # the window is open, but the processed recording cannot be renamed
     rt.handle(_action(new, "rename"))
-    assert (notes / "2026-09-27_Дейли").is_dir()
+    assert (notes / "2026-09-27_Летучка").is_dir()
     rt.state.jobs, rt.state.phase = [], Phase.RECORDING  # another one is running: allowed
-    platform.answer = "Дейли команды"
+    platform.answer = "Летучка команды"
     rt.handle(_action(new, "rename"))
-    assert (notes / "2026-09-27_Дейли команды").is_dir()
+    assert (notes / "2026-09-27_Летучка команды").is_dir()
 
 
 def test_active_folder_is_the_recording_being_made(monkeypatch, tmp_path) -> None:
@@ -774,7 +778,7 @@ def test_trash_moves_recording_and_forgets_it_as_last(monkeypatch, tmp_path) -> 
     last recording, the menu and the panel forget it. The one being recorded is untouched."""
     notes = tmp_path / "notes"
     monkeypatch.setenv("MNEMA_LIVE_DIR", str(notes))
-    folder = notes / "2026-09-30_Дейли"
+    folder = notes / "2026-09-30_Летучка"
     folder.mkdir(parents=True)
     (folder / "transcript.txt").write_text("mic: привет\n", encoding="utf-8")
     platform = _Trash()

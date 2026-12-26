@@ -183,7 +183,7 @@ def main() -> None:
         del decoder
 
     # int8 only for the encoder: the decoder's logits must stay exact for greedy TDT. Only
-    # MatMul, per channel: with convolutions too, 14% of words on real calls differed from fp32.
+    # MatMul, per channel: with convolutions too, 14% of words differed from fp32.
     quantize_dynamic(
         out / "encoder-model.onnx",
         out / "encoder-model.int8.onnx",

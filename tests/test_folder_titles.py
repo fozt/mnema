@@ -95,8 +95,8 @@ def test_taken_name_gives_the_shared_free_name(tmp_path, case):
 
 def test_taken_name_by_a_link_is_not_followed(tmp_path):
     (tmp_path / "elsewhere").mkdir()
-    (tmp_path / "2026-10-21_Дейли").symlink_to(tmp_path / "missing")
-    assert free_name(tmp_path / "2026-10-21_Дейли").name == "2026-10-21_Дейли (2)"
+    (tmp_path / "2026-10-21_Летучка").symlink_to(tmp_path / "missing")
+    assert free_name(tmp_path / "2026-10-21_Летучка").name == "2026-10-21_Летучка (2)"
 
 
 @pytest.mark.parametrize("case", NAMES["parts"], ids=lambda case: case["label"])
@@ -168,10 +168,10 @@ def test_folder_gives_the_shared_recording_start(tmp_path, zone, case):
 
 @pytest.mark.parametrize("case", SUMMARIES, ids=lambda case: case["text"][:30])
 def test_summary_file_gives_the_shared_gist(tmp_path, case):
-    folder = tmp_path / "2026-10-21_Дейли"
+    folder = tmp_path / "2026-10-21_Летучка"
     folder.mkdir()
     (folder / "transcript.txt").write_text("mic: текст\n", encoding="utf-8")
     (folder / "summary.txt").write_text(case["text"], encoding="utf-8")
     [card] = library(tmp_path).cards
     assert card.gist == case["about"]
-    assert card.title == "Дейли"  # the title follows the folder name
+    assert card.title == "Летучка"  # the title follows the folder name

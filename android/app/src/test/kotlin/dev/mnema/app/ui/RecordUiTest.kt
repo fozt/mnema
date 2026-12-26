@@ -296,7 +296,7 @@ class RecordUiTest {
     private fun at(text: String): Long = LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
 
     private fun item(startedAt: Long, recordingNow: Boolean = false) =
-        RecordingItem(File("$startedAt"), "Дейли с командой", startedAt, 1925.0, "", ProcessingState.Done, recordingNow)
+        RecordingItem(File("$startedAt"), "Летучка с командой", startedAt, 1925.0, "", ProcessingState.Done, recordingNow)
 
     @Test
     fun lastRecordingIsTheNewestOneNotBeingRecorded() {

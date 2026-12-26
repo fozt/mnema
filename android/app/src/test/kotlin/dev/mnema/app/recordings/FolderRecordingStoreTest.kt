@@ -79,7 +79,7 @@ class FolderRecordingStoreTest {
     fun itemsCarryTitleLengthAndStateNewestFirst() {
         folder("2026-10-21_14-35", seconds = 3.0, endedAt = "2026-10-21T14:40:00")
         folder(
-            "2026-10-20_Дейли",
+            "2026-10-20_Летучка",
             endedAt = "2026-10-20T10:30:00",
             files = arrayOf(
                 RecordingFolder.TRANSCRIPT to "mic: привет\n",
@@ -98,13 +98,13 @@ class FolderRecordingStoreTest {
         store.refresh()
         val items = store.items.value
 
-        assertEquals(listOf("2026-10-21_14-35", "2026-10-20_Дейли", "2026-10-19_Звонок"), items.map { it.dir.name })
+        assertEquals(listOf("2026-10-21_14-35", "2026-10-20_Летучка", "2026-10-19_Звонок"), items.map { it.dir.name })
         val (fresh, daily, call) = items
         assertTrue(fresh.timeTitle)
         assertEquals(3.0, fresh.durationS, 0.001)
         assertEquals(ProcessingState.Unprocessed, fresh.state)
         assertEquals(epoch("2026-10-21T14:35:00"), fresh.startedAt)
-        assertEquals("Дейли", daily.title)
+        assertEquals("Летучка", daily.title)
         assertEquals("Обсудили задачи.", daily.about)
         assertEquals(ProcessingState.Done, daily.state)
         assertEquals("Звонок", call.title)
@@ -191,7 +191,7 @@ class FolderRecordingStoreTest {
     fun detailTellsWhatTheSchedulerAccepts() = runBlocking {
         val full = folder("2026-10-21_14-35", files = arrayOf(RecordingFolder.TRANSCRIPT to "mic: a\n"))
         val sound = folder("2026-10-21_15-00")
-        val text = File(root, "2026-10-21_Дейли").apply { mkdirs() }
+        val text = File(root, "2026-10-21_Летучка").apply { mkdirs() }
         File(text, RecordingFolder.TRANSCRIPT).writeText("mic: a\n")
         val blank = folder("2026-10-21_16-00", files = arrayOf(RecordingFolder.TRANSCRIPT to " \n"))
         val store = store()
@@ -266,11 +266,11 @@ class FolderRecordingStoreTest {
             """{"version":1,"runs":[{"status":"ok","tracks":{"mic":{"seconds":4200.3},"system":{"seconds":4199.0}}},""" +
                 """{"kind":"summary","status":"ok","tracks":{}}]}""",
         )
-        folder("2026-10-21_Дейли", seconds = 3.0)
+        folder("2026-10-21_Летучка", seconds = 3.0)
 
         val items = store().byName()
         val synced = items.getValue("2026-10-21_Созвон")
-        val local = items.getValue("2026-10-21_Дейли")
+        val local = items.getValue("2026-10-21_Летучка")
 
         assertEquals(0.0, synced.durationS, 0.0)
         assertEquals(4200.3, synced.lengthS, 0.001)
@@ -280,7 +280,7 @@ class FolderRecordingStoreTest {
     @Test
     fun detailHasSummaryDialogTracksAndRemarks() = runBlocking {
         val dir = folder(
-            "2026-10-21_Дейли",
+            "2026-10-21_Летучка",
             files = arrayOf(
                 RecordingFolder.TRANSCRIPT to "mic: Привет.\nsystem: Здравствуйте.\n",
                 RecordingFolder.SUMMARY to "Суть.\n\n- один\n- два\n",
@@ -295,7 +295,7 @@ class FolderRecordingStoreTest {
         assertEquals(listOf(DialogLine("mic", "Привет."), DialogLine("system", "Здравствуйте.")), detail.dialog)
         assertEquals(listOf(File(dir, "mic.wav"), File(dir, "system.wav")), detail.tracks)
         assertEquals(listOf("Дорожка не распознана."), detail.remarks)
-        assertEquals("Дейли", detail.item.title)
+        assertEquals("Летучка", detail.item.title)
     }
 
     @Test
@@ -596,7 +596,7 @@ class FolderRecordingStoreTest {
 
     @Test fun titleAndroidDidNotApplyIsShownButDoesNotOfferAnotherSummary() = runBlocking {
         val dir = folder("Запись", files = arrayOf(RecordingFolder.TRANSCRIPT to "mic: Привет", "summary.txt" to "Итог."))
-        val remark = "Название «Дейли» не применено: Android не дал переименовать папку. Нажмите «Переименовать» в меню записи."
+        val remark = "Название «Летучка» не применено: Android не дал переименовать папку. Нажмите «Переименовать» в меню записи."
         Meta.appendRun(dir, Json.parseToJsonElement(
             """{"status":"ok","notes":[{"step":"title","cause":"x","code":"title_not_applied"}],"remarks":["$remark"]}""",
         ).jsonObject)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from .. import __version__
 from ..i18n import _, current
@@ -18,6 +19,7 @@ from .protocol import (
     Tone,
 )
 from .state import (
+    NO_SECTION,
     PERMISSION_NEEDED,
     VIDEO_QUALITIES,
     BarPrefs,
@@ -293,12 +295,36 @@ def _screen_rows(prefs: BarPrefs, env: MenuEnv) -> list[SettingsField]:
     ]
 
 
+def _group_calls_row(prefs: BarPrefs, sections: Sequence[str]) -> SettingsField:
+    """Where the other side of a call is several people: any number of sections."""
+    picked = prefs.group_calls
+    names = {"": _(NO_SECTION)} | {name: name for name in sorted(set(sections))}
+    shown = [title for name, title in names.items() if picked and name in picked]
+    everywhere, nowhere = _("In all sections"), _("Nowhere")
+    c = Choice
+    return SettingsField(
+        kind=FieldKind.CHOICE,
+        title=_("Group calls"),
+        many=True,
+        value=everywhere if picked is None else ", ".join(shown) or nowhere,
+        choices=[
+            c(key="group_calls:all", title=everywhere, checked=picked is None),
+            c(key="group_calls:none", title=nowhere, checked=picked is not None and not shown),
+            *(
+                c(key=f"group_calls:/{name}", title=title, checked=name in (picked or []))
+                for name, title in names.items()
+            ),
+        ],
+    )
+
+
 def settings_model(
     prefs: BarPrefs,
     env: MenuEnv,
     *,
     hotkey_error: str = "",
     idle: bool = True,
+    sections: Sequence[str] = (),
 ) -> SettingsModel:
     """All settings on the Recording, Server and General tabs. hotkey_error is the English
     source text of the shortcut field's error. Unless idle (nothing records or processes), the
@@ -372,6 +398,8 @@ def settings_model(
             checked=prefs.speakers,
         )
     )
+    if prefs.speakers and sections:
+        processing.append(_group_calls_row(prefs, sections))
     if prefs.speakers and processes_here(prefs, env) and env.speakers_model is not None:
         processing += _local_model_rows(
             env.speakers_model, title=_("Speaker model"), key="speakers_model_download"

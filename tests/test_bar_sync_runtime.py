@@ -334,7 +334,7 @@ def test_cleanup_window_deletes_what_is_checked(app, monkeypatch, answer, notice
     checked at first; what is checked goes, the notice names it."""
     rt, platform, root, _ = app
     monkeypatch.setattr(base, "STANDALONE", True)
-    folder, _id = record(root, "Собеседование", audio=True, processed=True)
+    folder, _id = record(root, "Лекция", audio=True, processed=True)
     other, _ = record(root, "Звонок", audio=True, processed=True)
     cards = library(root, connection=None).cards
     cleanup = panel_model(rt.state, rt.prefs, MenuEnv(), cards, SettingsModel(tabs=[])).cleanup
@@ -358,7 +358,7 @@ def test_only_video_to_delete_opens_the_window_with_audio_unavailable(app, monke
     """Audio waits for sync but the video can go: the audio line is unavailable and says why."""
     rt, platform, root, _ = app
     monkeypatch.setattr(base, "STANDALONE", True)
-    folder, _id = record(root, "Собеседование", audio=True, processed=True)
+    folder, _id = record(root, "Лекция", audio=True, processed=True)
     (folder / "video.mp4").write_bytes(b"v" * 2_000_000)
     monkeypatch.setenv("MNEMA_RUNNER", "http://node")
     rt.handle("cleanup")
@@ -376,13 +376,13 @@ def test_card_deletes_its_audio_or_video_after_a_question(app, monkeypatch):
     and what stays; only that recording loses it, no notice on success."""
     rt, platform, root, _ = app
     monkeypatch.setattr(base, "STANDALONE", True)
-    folder, id = record(root, "2026-11-01_Собеседование", audio=True, processed=True)
+    folder, id = record(root, "2026-11-01_Лекция", audio=True, processed=True)
     other, _ = record(root, "Звонок", audio=True, processed=True)
     (folder / "video.mp4").write_bytes(b"v" * 2_000_000)
     (other / "video.mp4").write_bytes(b"v" * 10)
     rt.handle(f"record:{id}:delete_video")
     assert platform.asked == (
-        "Удалить видео записи «Собеседование»?",
+        "Удалить видео записи «Лекция»?",
         "1,9 МБ. Звук и тексты останутся.",
         "Удалить видео",
     )
@@ -394,7 +394,7 @@ def test_card_deletes_its_audio_or_video_after_a_question(app, monkeypatch):
     assert (folder / "mic.wav").exists() and rt.state.notice == ""
     rt.handle(f"record:{id}:delete_audio")
     assert platform.asked == (
-        "Удалить звук записи «Собеседование»?",
+        "Удалить звук записи «Лекция»?",
         "0,0 МБ. Тексты останутся только на этом Mac.",
         "Удалить звук",
     )
@@ -406,7 +406,7 @@ def test_card_deletes_its_audio_or_video_after_a_question(app, monkeypatch):
 def test_card_audio_question_says_the_video_stays(app, monkeypatch):
     rt, platform, root, _ = app
     monkeypatch.setattr(base, "STANDALONE", True)
-    folder, id = record(root, "2026-11-01_Собеседование", audio=True, processed=True)
+    folder, id = record(root, "2026-11-01_Лекция", audio=True, processed=True)
     (folder / "video.mp4").write_bytes(b"v" * 10)
     rt.handle(f"record:{id}:delete_audio")
     assert platform.asked[1] == "0,0 МБ. Тексты и видео останутся только на этом Mac."

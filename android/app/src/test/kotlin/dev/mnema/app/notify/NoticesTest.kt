@@ -28,7 +28,7 @@ class NoticesTest {
             "incoming call" to Notices.call(incoming = true),
             "call in progress" to Notices.call(incoming = false),
             "call ended" to Notices.callEnded(),
-            "recording done" to Notices.processingDone(result, "Дейли"),
+            "recording done" to Notices.processingDone(result, "Летучка"),
             "processing failed" to Notices.processingFailed(result, "Сервер не ответил"),
             "cancelled recording not deleted" to Notices.cancelNotDeleted(result, null),
             "update" to Notices.startHelper(),
@@ -60,7 +60,7 @@ class NoticesTest {
     fun processedRecordingOpensItsCard() {
         val result = result()
 
-        assertEquals(NoticeTap.Recording(result), Notices.processingDone(result, "Дейли").tap)
+        assertEquals(NoticeTap.Recording(result), Notices.processingDone(result, "Летучка").tap)
         assertEquals(NoticeTap.Recording(result), Notices.processingFailed(result, "Сервер не ответил").tap)
         assertEquals("no title — the folder name", folder, Notices.processingDone(result, " ").text)
     }

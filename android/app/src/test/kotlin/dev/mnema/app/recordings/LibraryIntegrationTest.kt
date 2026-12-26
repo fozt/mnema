@@ -45,7 +45,7 @@ class LibraryIntegrationTest {
     private fun processed(path: String, id: String) = record(path, id).also { Meta.appendRun(it, JsonObject(mapOf("status" to JsonPrimitive("ok")))) }
 
     @Test fun sectionsKeepEmptyGroupsAndShareContainmentWithScheduler() {
-        val nested = record("Работа/Дейли", "record-id")
+        val nested = record("Работа/Летучка", "record-id")
         File(root, "Пустой").mkdir()
         val flat = record("Звонок")
         val layout = libraryFolders(root)
@@ -95,7 +95,7 @@ class LibraryIntegrationTest {
     }
 
     @Test fun foldersRenamedDuringTheWalkNeverBreakTheListOrBusySet() {
-        val stable = record("Работа/Дейли", "stable-id")
+        val stable = record("Работа/Летучка", "stable-id")
         ownWork(stable, ProcessStage.NEW)
         val moving = (0 until 20).map { "Звонок $it" } + "Работа/Переезд"
         moving.forEach { record(it) }
@@ -115,7 +115,7 @@ class LibraryIntegrationTest {
     }
 
     @Test fun unreadableRecordInASectionIsSkippedButUnreadableRootFolderIsAnError() {
-        val kept = record("Работа/Дейли", "kept-id")
+        val kept = record("Работа/Летучка", "kept-id")
         ownWork(kept, ProcessStage.NEW)
         val locked = record("Работа/Закрытая", "locked-id")
         val section = File(root, "Работа")
@@ -157,9 +157,9 @@ class LibraryIntegrationTest {
     }
 
     @Test fun copiedFolderGetsNewIdUnlessSyncSeparatesCopies() {
-        val original = record("Работа/Дейли", "11111111-1111-1111-1111-111111111111")
+        val original = record("Работа/Летучка", "11111111-1111-1111-1111-111111111111")
         Thread.sleep(20) // the copy's ctime is surely later
-        val copy = File(root, "Дейли").also { original.copyRecursively(it) }
+        val copy = File(root, "Летучка").also { original.copyRecursively(it) }
         store(syncing = true).refresh()
         assertEquals(recordingId(original), recordingId(copy))
         assertNull(findRecording(root, "11111111-1111-1111-1111-111111111111"))
@@ -215,7 +215,7 @@ class LibraryIntegrationTest {
     }
 
     @Test fun trashFailurePreservesRecordAndCleanupMovesOnlyAudio() = runBlocking {
-        val dir = processed("Работа/Дейли", "id")
+        val dir = processed("Работа/Летучка", "id")
         val transcript = File(dir, "transcript.txt").readBytes()
         val meta = File(dir, Meta.FILE).readBytes()
         val wav = File(dir, "mic.wav").apply { writeText("wav") }
@@ -255,7 +255,7 @@ class LibraryIntegrationTest {
     }
 
     @Test fun withoutTrashARecordingAndItsSoundAreDeletedForeverOnlyAfterConsent() = runBlocking {
-        val dir = record("Работа/Дейли", "id")
+        val dir = record("Работа/Летучка", "id")
         File(dir, "mic.wav").writeText("wav")
         val call = processed("Звонок", "call")
         File(call, "mic.wav").writeText("wav")

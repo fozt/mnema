@@ -42,7 +42,7 @@ def _recording(folder: Path, *entries: SpeakerEntry, text: str = TEXT) -> Path:
 @pytest.fixture
 def daily(tmp_path) -> Path:
     return _recording(
-        tmp_path / "Работа" / "2026-12-21_Дейли",
+        tmp_path / "Работа" / "2026-12-21_Летучка",
         _entry("system 1", _voice(1)),
         _entry("system 2", _voice(0, 1)),
         _entry("system 3", _voice(0, 0, 1)),
@@ -69,25 +69,25 @@ def test_people_are_the_numbered_speakers_with_their_longest_speech(daily) -> No
 
 
 def test_a_name_goes_to_the_transcript_and_stays_after_another_name(daily) -> None:
-    assert name_person(daily, "system 2", " Сергей ")
-    assert "[0:02] Сергей: Вчера делал" in _text(daily)
+    assert name_person(daily, "system 2", " Роман ")
+    assert "[0:02] Роман: Вчера делал" in _text(daily)
     assert "[1:00] mic: Спасибо, system 2: не забудь." in _text(daily)  # words stay
     assert name_person(daily, "system 2", "Саша")
-    assert "Сергей" not in _text(daily) and "[0:02] Саша: Вчера" in _text(daily)
+    assert "Роман" not in _text(daily) and "[0:02] Саша: Вчера" in _text(daily)
     assert [p.name for p in people(daily)] == ["", "Саша", ""]
 
 
 def test_one_name_for_two_speakers_makes_them_one_person(daily) -> None:
-    name_person(daily, "system 1", "Сергей")
-    name_person(daily, "system 3", "Сергей")
+    name_person(daily, "system 1", "Роман")
+    name_person(daily, "system 3", "Роман")
 
-    assert [(p.label, p.name) for p in people(daily)] == [("system 1", "Сергей"), ("system 2", "")]
+    assert [(p.label, p.name) for p in people(daily)] == [("system 1", "Роман"), ("system 2", "")]
     name_person(daily, "system 1", "Саша")  # and they are renamed together
-    assert _text(daily).count("Саша:") == 3 and "Сергей" not in _text(daily)
+    assert _text(daily).count("Саша:") == 3 and "Роман" not in _text(daily)
 
 
 @pytest.mark.parametrize(
-    "bad", ["", "  ", "a: b", "x\ny", "[Сергей]", "system 2", "mic", "я" * 41, "Я"]
+    "bad", ["", "  ", "a: b", "x\ny", "[Роман]", "system 2", "mic", "я" * 41, "Я"]
 )
 def test_what_is_no_name_changes_nothing(daily, bad) -> None:
     before = _text(daily)
@@ -111,32 +111,32 @@ def test_me_on_a_microphone_only_recording(tmp_path) -> None:
 
 
 def test_a_named_voice_is_known_in_the_next_recording(daily, tmp_path) -> None:
-    name_person(daily, "system 2", "Сергей")
-    after = tmp_path / "Работа" / "2026-12-22_Дейли"
+    name_person(daily, "system 2", "Роман")
+    after = tmp_path / "Работа" / "2026-12-22_Летучка"
 
     known = voices.section_voices(after, tmp_path)
     got = voices.match({"system 1": _voice(0.1, 1)}, MODEL, known, track="system")
 
-    assert got == {"system 1": "Сергей"}
+    assert got == {"system 1": "Роман"}
 
 
 def test_the_name_survives_processing_the_recording_again(daily, tmp_path) -> None:
-    name_person(daily, "system 2", "Сергей")
+    name_person(daily, "system 2", "Роман")
 
     known = voices.section_voices(daily, tmp_path)
 
-    assert [(e.name, e.confirmed) for e in known] == [("Сергей", True)]
+    assert [(e.name, e.confirmed) for e in known] == [("Роман", True)]
 
 
 def test_the_users_name_outweighs_the_summary_models_repeated_mistake() -> None:
     wrong = [
         _entry(f"system {i}", _voice(1, 0.1 * i), name="Иван", source="llm") for i in (1, 2, 3)
     ]
-    right = _entry("system 1", _voice(1), name="Сергей", source="llm", confirmed=True)
+    right = _entry("system 1", _voice(1), name="Роман", source="llm", confirmed=True)
 
     got = voices.match({"system 1": _voice(1, 0.1)}, MODEL, [*wrong, right], track="system")
 
-    assert got == {"system 1": "Сергей"}
+    assert got == {"system 1": "Роман"}
 
 
 def test_another_person_who_sounds_alike_keeps_their_name() -> None:
@@ -144,7 +144,7 @@ def test_another_person_who_sounds_alike_keeps_their_name() -> None:
     alike = _voice(0.75, 0.66)
     known = [
         _entry("system 1", _voice(1), name="Саша", source="llm", confirmed=True),
-        _entry("system 2", alike, name="Сергей", source="llm"),
+        _entry("system 2", alike, name="Роман", source="llm"),
     ]
 
-    assert voices.match({"system 1": alike}, MODEL, known, track="system") == {"system 1": "Сергей"}
+    assert voices.match({"system 1": alike}, MODEL, known, track="system") == {"system 1": "Роман"}

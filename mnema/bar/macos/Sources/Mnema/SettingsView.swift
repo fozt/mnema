@@ -152,6 +152,17 @@ private struct SettingsRow: View {
                         .toggleStyle(.switch)
                         .labelsHidden()
                 }
+            case .choice where field.many:
+                Row(title: field.title) {
+                    ChoiceMenu(
+                        value: field.value, title: field.title, maxWidth: 220,
+                        choices: field.choices.map { choice in
+                            MenuChoice(
+                                id: choice.key, title: choice.title, checked: choice.checked,
+                                enabled: choice.enabled
+                            ) { store.send(choice.key) }
+                        })
+                }
             case .choice:
                 Row(title: field.title) { ChoicePicker(field: field, store: store) }
             case .button where !field.isPlainButton:

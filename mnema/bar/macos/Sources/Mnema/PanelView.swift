@@ -278,6 +278,40 @@ private struct IdleScreen: View {
     }
 }
 
+/// The section's overview, first in its list: a click opens it in the panel.
+private struct OverviewRowView: View {
+    let row: OverviewRow
+    let store: Store
+
+    var body: some View {
+        Button {
+            store.send(row.key)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "text.rectangle.page")
+                    .foregroundStyle(.tint)
+                    .frame(width: Metrics.glyph)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.title).fontWeight(.medium)
+                    Text(row.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if row.busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 7)
+            .contentShape(.rect)
+        }
+        .buttonStyle(HoverFillStyle())
+    }
+}
+
 private struct RecordingScreen: View {
     let recording: RecordingView
     let store: Store
@@ -299,6 +333,11 @@ private struct RecordingScreen: View {
             }
             .frame(height: 32)
             .padding(.horizontal, Metrics.inset)
+            if let section = recording.section {
+                FieldRow(field: section, symbol: "folder", store: store)
+                    .padding(.horizontal, Metrics.inset)
+                    .padding(.top, 4)
+            }
             if let title = recording.title {
                 TitleRow(field: title, store: store)
                     .padding(.horizontal, Metrics.inset)
@@ -496,6 +535,7 @@ private struct RecordList: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    if let overview = store.overview { OverviewRowView(row: overview, store: store) }
                     ForEach(cards) { CardRow(card: $0, store: store) }
                 }
                 .padding(.horizontal, Metrics.rowInset)

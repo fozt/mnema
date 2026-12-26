@@ -172,7 +172,7 @@ def test_idle_engine_checks_for_updates_on_timer(monkeypatch, tmp_path, notes):
 def test_notification_of_an_earlier_run_opens_existing_path(tmp_path, notes, native) -> None:
     """A click on a notification from a previous Mnema run: this run never showed its key, but the
     path exists — open the file or folder; a missing path is ignored."""
-    folder = tmp_path / "архив" / "2026-09-27_Дейли"
+    folder = tmp_path / "архив" / "2026-09-27_Летучка"
     folder.mkdir(parents=True)
     txt = folder / "transcript.txt"
     txt.write_text("x", encoding="utf-8")
@@ -221,12 +221,12 @@ def test_rename_card_asks_title_and_renames_folder(tmp_path, notes) -> None:
         ask = out.until(lambda m: isinstance(m, AskMsg))
         # an untitled recording gets an empty field
         assert ask.ask.kind == "title" and ask.ask.value == ""
-        app.write(_line(AnswerMsg(id=ask.id, value="  Дейли  ")))
+        app.write(_line(AnswerMsg(id=ask.id, value="  Летучка  ")))
         state = out.until(lambda m: isinstance(m, StateMsg))
-        assert [c.title for c in state.panel.cards] == ["Дейли"]
+        assert [c.title for c in state.panel.cards] == ["Летучка"]
     thread.join(timeout=10)
     assert not thread.is_alive() and isinstance(out.rest()[-1], QuitMsg)
-    assert (notes / "2026-09-27_Дейли" / "transcript.txt").exists() and not folder.exists()
+    assert (notes / "2026-09-27_Летучка" / "transcript.txt").exists() and not folder.exists()
 
 
 def test_card_process_then_language_correction_while_processing(monkeypatch, tmp_path, notes):
@@ -305,31 +305,31 @@ def test_protocol_platform_converts_answers_and_cancels() -> None:
     out = _Out()
     platform = ProtocolPlatform(Channel(out))
     got: list[Any] = []
-    platform.ask_title("Дейли", got.append)
+    platform.ask_title("Летучка", got.append)
     platform.confirm("Отменить запись?", "Звук не сохранится.", "Отменить запись", got.append,
                      cancel="Продолжить запись")  # fmt: skip
     platform.choose_folder(Path("/Users/me/mnema"), got.append)
-    platform.ask_range(RangeRequest(length=90.0, name="Дейли", replace=True), got.append)
+    platform.ask_range(RangeRequest(length=90.0, name="Летучка", replace=True), got.append)
     title, confirm, folder, part = out.rest()
     assert [m.id for m in (title, confirm, folder, part)] == [1, 2, 3, 4]
-    assert (title.ask.kind, title.ask.value) == ("title", "Дейли")
+    assert (title.ask.kind, title.ask.value) == ("title", "Летучка")
     assert (confirm.ask.title, confirm.ask.ok, confirm.ask.cancel) == (
         "Отменить запись?", "Отменить запись", "Продолжить запись"
     )  # fmt: skip
     assert folder.ask.start == "/Users/me/mnema"
-    assert (part.ask.length, part.ask.name, part.ask.replace) == (90.0, "Дейли", True)
+    assert (part.ask.length, part.ask.name, part.ask.replace) == (90.0, "Летучка", True)
     assert part.ask.lang == "auto"  # by speech at first
     assert [c.title for c in part.ask.langs] == ["Автоматически", "Русский", "Английский"]
     range_answer = {"start": "0:10:00", "end": "1:00:00", "title": "", "replace": False}
     range_answer["lang"] = "ru"
     platform.answered(part.id, range_answer)
-    platform.answered(folder.id, "/Users/me/mnema/2026-09-27_Дейли")
+    platform.answered(folder.id, "/Users/me/mnema/2026-09-27_Летучка")
     platform.answered(confirm.id, True)
     platform.answered(title.id, "  Итоги  ")
     platform.answered(title.id, "ещё раз")  # the window was already answered
     assert got == [
         RangeAnswer(start="0:10:00", end="1:00:00", lang="ru"),
-        Path("/Users/me/mnema/2026-09-27_Дейли"),
+        Path("/Users/me/mnema/2026-09-27_Летучка"),
         True,
         "Итоги",
     ]
@@ -351,7 +351,9 @@ def test_protocol_platform_converts_answers_and_cancels() -> None:
     assert got == [None, False]
 
     out.rest()
-    platform.notify("Запись обработана", "Дейли · 30.09", Path("/Users/me/mnema/Д/transcript.txt"))
+    platform.notify(
+        "Запись обработана", "Летучка · 30.09", Path("/Users/me/mnema/Д/transcript.txt")
+    )
     [note] = out.rest()
     assert isinstance(note, NotifyMsg) and note.open_key == "open:/Users/me/mnema/Д/transcript.txt"
     assert note.open_key in platform.offered  # a click on the notification is an allowed action
@@ -525,7 +527,7 @@ def test_engine_children_do_not_read_the_protocol(tmp_path) -> None:
         f'#!/bin/sh\ncat > "{read}.part" && mv "{read}.part" "{read}"\n', encoding="utf-8"
     )
     opener.chmod(0o755)
-    txt = tmp_path / "notes" / "2026-09-27_Дейли" / "transcript.txt"
+    txt = tmp_path / "notes" / "2026-09-27_Летучка" / "transcript.txt"
     txt.parent.mkdir(parents=True)
     txt.write_text("x", encoding="utf-8")
     env = _engine_env(tmp_path) | {"PATH": f"{opener.parent}{os.pathsep}{os.environ['PATH']}"}
@@ -611,7 +613,7 @@ def test_windows_speak_english_in_an_english_interface() -> None:
     out = _Out()
     platform = ProtocolPlatform(Channel(out))
     with i18n.using("en"):
-        platform.ask_title("Дейли", lambda _v: None)
+        platform.ask_title("Летучка", lambda _v: None)
         platform.confirm("Delete recording?", "It will be removed.", "Delete", lambda _v: None)
         platform.choose_folder(Path("/Users/me/mnema"), lambda _v: None)
         platform.ask_range(RangeRequest(length=90.0, sources=[]), lambda _v: None)
