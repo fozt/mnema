@@ -270,6 +270,23 @@ def _keys(node: Any) -> set[str]:
     return keys.union(*map(_keys, node.values()))
 
 
+_RESTING_REDRAW_S = 30.0  # a closed panel with nothing going on
+_RETURN_MEMORY_S = 300.0
+
+
+def return_memory() -> None:
+    """Give freed memory back to macOS. Its allocator keeps the pages that work leaves behind
+    (states of the panel, sync, a recording's processing), and an app that runs for days only
+    grows in Activity Monitor."""
+    import ctypes
+
+    if sys.platform != "darwin":
+        return
+    relief = ctypes.CDLL(None).malloc_zone_pressure_relief
+    relief.argtypes, relief.restype = [ctypes.c_void_p, ctypes.c_size_t], ctypes.c_size_t
+    relief(None, 0)
+
+
 class Engine:
     """The event loop: app actions and answers, ticks and BarRuntime changes, one at a time in one
     thread; after each, the panel state (not sent when unchanged)."""
@@ -290,6 +307,7 @@ class Engine:
         self._root = root
         self._open = False  # panel open: faster ticks for live source levels
         self._line = ""  # last state sent
+        self._sent_at = float("-inf")  # when the state was last built
         self._feed: tuple[Any, ...] | None = None  # what the feed depends on; a change rereads it
         self._library = LibraryView()
         self._overviews: dict[str, overview.Overview | None] = {}
@@ -358,8 +376,8 @@ class Engine:
                 self._waiting.discard(kind)  # before the redraw: a later change queues again
                 try:
                     self._on(kind, msg)
-                    if not self.rt.can_exit:  # quitting: the panel closes, nothing to draw
-                        self.send_state()
+                    if not self.rt.can_exit and not (kind == "tick" and self._resting()):
+                        self.send_state()  # quitting: the panel closes, nothing to draw
                 except Exception:  # noqa: BLE001 - one failed event does not stop the engine
                     logger.exception("engine: event %s", kind)
         finally:
@@ -384,8 +402,20 @@ class Engine:
         self.events.put(("eof", None))
 
     def _timer(self) -> None:
+        returned = time.monotonic()
         while not self._done.wait(0.1 if self._open else 1.0):
             self._redraw("tick")
+            if time.monotonic() - returned >= _RETURN_MEMORY_S:
+                return_memory()
+                returned = time.monotonic()
+
+    def _resting(self) -> bool:
+        """The panel is closed and nothing records or processes: every change comes as an event of
+        its own, so a tick redraws only now and then (dates, "5 min ago"). Building the panel of a
+        large library every second all day long is work and memory for nobody."""
+        rt = self.rt
+        busy = self._open or rt.state.phase != Phase.IDLE or rt.state.jobs
+        return not busy and time.monotonic() - self._sent_at < _RESTING_REDRAW_S
 
     def _allowed(self, key: str) -> bool:
         """Shown by the panel or a notification, the hotkey, quit; "open:" and "reveal:" of an
@@ -431,7 +461,7 @@ class Engine:
 
     def send_state(self) -> None:
         rt = self.rt
-        now = time.monotonic()
+        now = self._sent_at = time.monotonic()
         if now - self._env_at >= _ENV_EVERY_S or rt.env_rev != self._env_rev:
             self._env_rev = rt.env_rev  # a window saved or a model was chosen: now, not on a tick
             self._env, self._env_at = rt.menu_env(), now
