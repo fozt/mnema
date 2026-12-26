@@ -142,14 +142,17 @@ def check_media(app: Path, env: dict[str, str], work: Path) -> None:
 
 # The packages inside the bundle: none of the forbidden list, and every top-level module of every
 # distribution imports (what the trim must not break), with the app's own modules that load
-# libraries late: system audio (numpy, pyobjc) and the recognition worker.
+# libraries late: system audio (numpy, pyobjc), the recognition worker, and what litellm imports
+# only for a request over the Responses API.
 _PACKAGES_CHECK = """
 import importlib, importlib.metadata as md, importlib.util, json, re, sys
 forbidden = set(json.loads(sys.argv[1]))
 dists = {re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower() for d in md.distributions()}
 names = sorted({m for m in md.packages_distributions() if m.isidentifier()})
 failed = {}
-for name in [*names, "mnema.live.system_audio", "mnema.core.worker", "mnema.bar.headless"]:
+late = ["mnema.live.system_audio", "mnema.core.worker", "mnema.bar.headless",
+        "litellm.responses.mcp.litellm_proxy_mcp_handler"]
+for name in [*names, *late]:
     if name.startswith("_") or importlib.util.find_spec(name) is None:
         continue
     try:

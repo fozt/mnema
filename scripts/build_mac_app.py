@@ -69,7 +69,7 @@ _DIST_DROP = ("pip", "setuptools", "wheel")
 # Packages whose "tests" folders are only their test suites
 _TESTS_DROP = ("numpy",)
 # Parts never imported: litellm's proxy admin UI, the debug symbols of pyobjc
-_SLICES = ("litellm/proxy/_experimental", "objc/*.dSYM")
+_SLICES = ("litellm/proxy/_experimental/out", "objc/*.dSYM")
 _LIB_DROP = re.compile(r"^(libtcl|libtk|tcl|tk|itcl|thread)")
 _BIN_DROP = re.compile(r"^(idle|pydoc|2to3)")
 # uv's relocatable shebang: the script runs the python next to it, wherever the bundle is

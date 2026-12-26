@@ -133,6 +133,7 @@ def test_trim_drops_build_tools_and_test_suites_but_keeps_what_imports_them(tmp_
         "numpy/__init__.py",
         "pyobjc_core-12.dist-info/METADATA",
         "litellm/proxy/__init__.py",
+        "litellm/proxy/_experimental/mcp_server/utils.py",  # requests over the Responses API
         "objc/_objc.cpython-312-darwin.so",
         "bin/python3.12",
     ]
