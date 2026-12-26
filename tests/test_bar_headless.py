@@ -38,12 +38,14 @@ from mnema.bar.protocol import (
     FormMsg,
     FormOp,
     NotifyMsg,
+    PanelMsg,
     QuitMsg,
     SettingsMsg,
     StateMsg,
 )
 from mnema.bar.range_pick import RangeAnswer, RangeRequest
 from mnema.bar.runtime import BarRuntime
+from mnema.bar.state import Phase
 from mnema.install_setup import INVITE_REFUSED
 from mnema.live.models import LiveResult
 from mnema.llm import providers
@@ -167,6 +169,19 @@ def test_idle_engine_checks_for_updates_on_timer(monkeypatch, tmp_path, notes):
         app.close()
         thread.join(timeout=10)
     assert not thread.is_alive()
+
+
+def test_closed_panel_with_nothing_going_on_is_not_redrawn_every_tick(tmp_path, notes) -> None:
+    engine = _engine(tmp_path, notes, _Out())
+    engine.send_state()
+    assert engine._resting()
+    engine._on("panel", PanelMsg(open=True))
+    assert not engine._resting()  # open: levels and dates move
+    engine._on("panel", PanelMsg(open=False))
+    engine.send_state()
+    assert engine._resting()
+    engine.rt.state.phase = Phase.RECORDING
+    assert not engine._resting()  # the timer in the menu bar moves
 
 
 def test_notification_of_an_earlier_run_opens_existing_path(tmp_path, notes, native) -> None:

@@ -271,7 +271,7 @@ def _keys(node: Any) -> set[str]:
 
 
 _RESTING_REDRAW_S = 30.0  # a closed panel with nothing going on
-_RETURN_MEMORY_S = 300.0
+_RETURN_MEMORY_S = 60.0
 
 
 def return_memory() -> None:

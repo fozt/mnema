@@ -465,12 +465,13 @@ _GATE_RMS = 300  # the strictest gate (≈ -41 dBFS)
 _GATE_MIN = 5  # the most lenient gate (≈ -76 dBFS): below it a window is silence anywhere
 _GATE_SNR = 4  # speech stands at least this many times above the pauses
 _GATE_PAUSES = 0.05  # the pauses: the quietest share of 100 ms windows
+_RMS_BLOCK = 20  # 100 ms windows read at a time
 _GATE_MARGIN = 0.3  # a small margin around the interval
 
 
 def _wav_window_rms(wav: Path, start: float, end: float) -> list[float] | None:
-    """RMS of each 100 ms window in a WAV interval (int16 mono); None when unknown."""
-    import array
+    """RMS of each 100 ms window in a WAV interval (int16 mono); None when unknown. Read in small
+    blocks: macOS keeps big freed buffers with the app, hundreds of MB on a long call."""
     import contextlib
     import wave
 
@@ -482,24 +483,29 @@ def _wav_window_rms(wav: Path, start: float, end: float) -> list[float] | None:
             if b <= a:
                 return None
             w.setpos(a)
-            raw = w.readframes(b - a)
-        win = max(1, rate // 10)
-        try:  # numpy comes with the live extra; bare CI falls back to pure Python
-            import numpy as np
-
-            data = np.frombuffer(raw, dtype="<i2").astype(np.float64)
-            if not len(data):
-                return None
-            pad = (-len(data)) % win
-            chunks = np.pad(data, (0, pad)).reshape(-1, win)
-            return np.sqrt((chunks**2).mean(axis=1)).tolist()
-        except ImportError:
-            data = array.array("h", raw[: len(raw) // 2 * 2])
-            if not data:
-                return None
-            windows = (data[i : i + win] for i in range(0, len(data), win))
-            return [(sum(x * x for x in c) / len(c)) ** 0.5 for c in windows]
+            win = max(1, rate // 10)
+            found: list[float] = []
+            while a < b and (raw := w.readframes(min(b - a, win * _RMS_BLOCK))):
+                found += _windows_rms(raw, win)
+                a += win * _RMS_BLOCK
+        return found or None
     return None
+
+
+def _windows_rms(raw: bytes, win: int) -> list[float]:
+    """RMS of each `win` samples of int16 PCM; the last window is padded with silence."""
+    try:  # numpy comes with the live extra; bare CI falls back to pure Python
+        import numpy as np
+
+        data = np.frombuffer(raw, dtype="<i2").astype(np.float64)
+        chunks = np.pad(data, (0, (-len(data)) % win)).reshape(-1, win)
+        return np.sqrt((chunks**2).mean(axis=1)).tolist()
+    except ImportError:
+        import array
+
+        data = array.array("h", raw[: len(raw) // 2 * 2])
+        windows = (data[i : i + win] for i in range(0, len(data), win))
+        return [(sum(x * x for x in c) / len(c)) ** 0.5 for c in windows]
 
 
 def _wav_speech_rms(wav: Path, start: float, end: float) -> float | None:

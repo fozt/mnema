@@ -552,6 +552,28 @@ def test_silence_scan_can_be_cancelled_between_chunks(tmp_path) -> None:
     assert callbacks == 2
 
 
+def test_silence_scan_of_a_long_track_needs_little_memory(tmp_path) -> None:
+    """The scan runs inside the app: on a long call it must not take memory by the length."""
+    import tracemalloc
+    import wave
+
+    wav = tmp_path / "long.wav"
+    with wave.open(str(wav), "wb") as recording:
+        recording.setnchannels(1)
+        recording.setsampwidth(2)
+        recording.setframerate(16000)
+        for _ in range(5):
+            recording.writeframes(b"\x00\x10" * 16000 * 60)
+    setup_mod._wav_gate(wav)  # numpy and the rest are loaded
+    tracemalloc.start()
+    try:
+        setup_mod._wav_gate(wav)
+        _current, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 2_000_000  # a minute of the track is 1.9 MB as it is, 7.7 MB as numbers
+
+
 def test_finalize_title_comes_with_translation_no_extra_call(monkeypatch, tmp_path) -> None:
     """With a final translation the title comes in the same request: no separate
     claude.title_ex call, the folder is renamed by the translation's title."""

@@ -534,7 +534,7 @@ private struct RecordList: View {
                 .frame(height: store.listHeightLock, alignment: .top)
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     if let overview = store.overview { OverviewRowView(row: overview, store: store) }
                     ForEach(cards) { CardRow(card: $0, store: store) }
                 }
